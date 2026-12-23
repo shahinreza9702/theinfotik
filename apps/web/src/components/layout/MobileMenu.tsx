@@ -3,16 +3,10 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 
-interface NavLink {
-    slug: string;
-    title: string;
-    topicId: string | null;
-    url: string;
-    scrapable: boolean;
-}
+import type { Category } from '@/lib/api';
 
 interface MobileNavProps {
-    categories: NavLink[];
+    categories: Pick<Category, 'slug' | 'name'>[];
 }
 
 const MobileMenu = ({ categories }: MobileNavProps) => {
@@ -67,7 +61,7 @@ const MobileMenu = ({ categories }: MobileNavProps) => {
                                         href={`/${n.slug}`}
                                         onClick={closeMenu}
                                     >
-                                        {n.title}
+                                        {n.name}
                                     </Link>
                                 </li>
                             ))}
@@ -76,6 +70,7 @@ const MobileMenu = ({ categories }: MobileNavProps) => {
 
                     <form
                         method="get"
+                        action="/search"
                         className="form-inline"
                         role="search"
                     >

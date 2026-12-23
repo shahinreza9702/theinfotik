@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { getArticles } from "@/lib/api";
+import ListingView from "@/components/article/ListingView";
+
+export const metadata: Metadata = {
+  title: "Featured Stories",
+  description: "Editor's picks and featured reporting from TheInfoTik.",
+  alternates: { canonical: "/featured" },
+};
+
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+async function FeaturedContent({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  const page = Math.max(1, Number.parseInt(first(sp.page) ?? "1", 10) || 1);
+  const sort = ["latest", "oldest", "popular", "title"].includes(first(sp.sort) ?? "")
+    ? (first(sp.sort) as string)
+    : "latest";
+  try {
+    const { articles, meta } = await getArticles({ page, limit: 12, sort, featured: true });
+    return (
+      <ListingView
+        eyebrow="Editor's Picks"
+        title="Featured Stories"
+        description="In-depth reporting and the stories our editors think matter most right now."
+        basePath="/featured"
+        articles={articles}
+        page={meta?.page ?? page}
+        totalPages={meta?.totalPages ?? 1}
+        sort={sort}
+        featured
+        emptyMessage="No featured stories yet."
+      />
+    );
+  } catch {
+    return (
+      <div className="empty-state">
+        <h1>Unable to load featured stories</h1>
+        <p>Please try again shortly.</p>
+      </div>
+    );
+  }
+}
+
+export default function FeaturedPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <main className="site-main">
+      <div className="container">
+        <Suspense fallback={<div className="page-loading" role="status"><div className="skeleton skeleton--title" /><span className="sr-only">Loading featured stories…</span></div>}>
+          <FeaturedContent searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </main>
+  );
+}

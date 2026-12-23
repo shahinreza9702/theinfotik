@@ -1,217 +1,596 @@
-const API_URL = "https://news-api-v2.vercel.app/api";
+/**
+ * TheInfoTik API client.
+ *
+ * Browser code uses NEXT_PUBLIC_API_URL. Server Components use API_URL (or the
+ * same public URL) so the Next.js server can talk to the backend directly.
+ */
 
-export async function fetchCategories() {
-    const res = await fetch(`${API_URL}/categories`);
+const BROWSER_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
+const SERVER_API_URL = (process.env.API_URL || BROWSER_API_URL).replace(/\/$/, "");
 
-    if (!res.ok) {
-        throw new Error("Failed to fetch categories");
-    }
-
-    const data = await res.json();
-
-    return data.data;
+function apiBase(): string {
+  return typeof window === "undefined" ? SERVER_API_URL : BROWSER_API_URL;
 }
 
-export async function getNews(params?: {
-    limit?: number;
-    offset?: number;
-    category?: string;
-    q?: string;
-    sortBy?: string;
-    order?: "asc" | "desc";
-}) {
-    const searchParams = new URLSearchParams();
+export type Role = "SUPER_ADMIN" | "ADMIN" | "EDITOR" | "AUTHOR" | "MODERATOR" | "READER";
 
-    if (params?.limit !== undefined) {
-        searchParams.set("limit", String(params.limit));
-    }
+export type ArticleStatus =
+  | "DRAFT"
+  | "PENDING_REVIEW"
+  | "APPROVED"
+  | "REJECTED"
+  | "PUBLISHED"
+  | "ARCHIVED";
 
-    if (params?.offset !== undefined) {
-        searchParams.set("offset", String(params.offset));
-    }
-
-    if (params?.category) {
-        searchParams.set("category", params.category);
-    }
-
-    if (params?.q) {
-        searchParams.set("q", params.q);
-    }
-
-    if (params?.sortBy) {
-        searchParams.set("sortBy", params.sortBy);
-    }
-
-    if (params?.order) {
-        searchParams.set("order", params.order);
-    }
-
-    const query = searchParams.toString();
-
-    const url = query
-        ? `${API_URL}/news?${query}`
-        : `${API_URL}/news`;
-
-    const res = await fetch(url);
-
-    if (!res.ok) {
-        throw new Error("Failed to fetch news");
-    }
-
-    const data = await res.json();
-
-    return data.data;
+export interface ApiMeta {
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+  hasNextPage?: boolean;
+  hasPrevPage?: boolean;
+  [key: string]: unknown;
 }
 
-export async function getNewsSection() {
-    const res = await fetch(`${API_URL}/news/sections`);
-
-    if (!res.ok) {
-        throw new Error("Failed to fetch news sections");
-    }
-
-    const data = await res.json();
-
-    return data.data;
+export interface ApiEnvelope<T> {
+  success: boolean;
+  data: T;
+  meta?: ApiMeta;
+  error?: { message: string; code?: string; details?: unknown };
 }
 
-export async function getMostRead() {
-    const res = await fetch(`${API_URL}/news/most-read`);
-
-    if (!res.ok) {
-        throw new Error("Failed to fetch most read news");
-    }
-
-    const data = await res.json();
-
-    return data.data;
+export interface User {
+  id: string;
+  name: string;
+  username: string;
+  email?: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  role: Role;
+  isActive?: boolean;
+  lastLoginAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
-export async function getCategory(slug: string) {
-    const res = await fetch(
-        `${API_URL}/category/${encodeURIComponent(slug)}`
-    );
-
-    if (!res.ok) {
-        return null;
-    }
-
-    const data = await res.json();
-
-    return {
-        id: data.topicId,
-        title: data.title,
-        slug: data.slug,
-        posts: data.data,
-        count: data.count,
-        page: data.page,
-        pageCount: data.pageCount,
-    };
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  parentId?: string | null;
+  imageId?: string | null;
+  imageUrl?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  articleCount?: number;
+  parent?: { id: string; name: string; slug: string } | null;
+  _count?: { articles: number; children: number };
+  createdAt?: string;
+  updatedAt?: string;
 }
 
-export async function getCategoryNews(
-    category: string,
-    params?: {
-        limit?: number;
-        offset?: number;
-        sortBy?: string;
-        order?: "asc" | "desc";
-    }
-) {
-    return getNews({
-        ...params,
-        category,
+export interface Tag {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  articleCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CoverImage {
+  id: string;
+  url: string;
+  alt?: string;
+  altText?: string | null;
+  width?: number | null;
+  height?: number | null;
+  fileName?: string;
+  mimeType?: string;
+  size?: number;
+}
+
+export interface ArticleListItem {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  status: ArticleStatus;
+  authorId: string;
+  reviewerId?: string | null;
+  categoryId: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  canonicalUrl?: string | null;
+  isBreaking: boolean;
+  isFeatured: boolean;
+  viewCount: number;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  imageUrl: string | null;
+  imageAlt: string;
+  coverImage: CoverImage | null;
+  author: Pick<User, "id" | "name" | "username" | "avatarUrl" | "bio" | "role">;
+  reviewer?: Pick<User, "id" | "name" | "username"> | null;
+  category: Pick<Category, "id" | "name" | "slug" | "description">;
+  tags: Pick<Tag, "id" | "name" | "slug">[];
+  _count?: { comments: number; bookmarks: number; views: number };
+}
+
+export interface ArticleDetail extends ArticleListItem {
+  content: string;
+  canonicalSlug?: string;
+  redirected?: boolean;
+  related?: ArticleListItem[];
+  prevArticle?: { slug: string; title: string } | null;
+  nextArticle?: { slug: string; title: string } | null;
+}
+
+export interface Comment {
+  id: string;
+  articleId: string;
+  userId: string;
+  parentId?: string | null;
+  content: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  moderatedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user: Pick<User, "id" | "name" | "username" | "avatarUrl" | "role">;
+  moderator?: { id: string; name: string; username: string } | null;
+  article?: { id: string; title: string; slug: string };
+  repliesCount?: number;
+}
+
+export interface MediaItem {
+  id: string;
+  url: string;
+  publicId: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  width?: number | null;
+  height?: number | null;
+  altText?: string | null;
+  createdAt: string;
+  uploader?: { id: string; name: string; username: string };
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  details?: unknown;
+
+  constructor(message: string, status: number, code?: string, details?: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function buildQuery(params?: Record<string, string | number | boolean | undefined | null>): string {
+  if (!params) return "";
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+/** Server-side fetch: returns the full envelope, throws ApiError on failure. */
+export async function serverApiFetch<T>(
+  path: string,
+  options: { cookie?: string; revalidate?: number | false } = {}
+): Promise<ApiEnvelope<T>> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (options.cookie) headers.Cookie = options.cookie;
+
+  let res: Response;
+  try {
+    res = await fetch(`${SERVER_API_URL}${path}`, {
+      headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
+  } catch {
+    throw new ApiError("Unable to reach the API server. Is it running?", 503, "API_UNREACHABLE");
+  }
+
+  let payload: ApiEnvelope<T> | null = null;
+  try {
+    payload = (await res.json()) as ApiEnvelope<T>;
+  } catch {
+    // non-JSON response
+  }
+
+  if (!res.ok || !payload?.success) {
+    throw new ApiError(
+      payload?.error?.message || `Request failed (${res.status})`,
+      res.status,
+      payload?.error?.code,
+      payload?.error?.details
+    );
+  }
+  return payload;
 }
 
-
-
-export async function getArticle(id: string) {
-    const res = await fetch(`${API_URL}/article/${id}`);
-
-    if (!res.ok) {
-        return null;
-    }
-
-    const data = await res.json();
-
-    return data.data;
+async function serverApiData<T>(path: string): Promise<{ data: T; meta?: ApiMeta }> {
+  const payload = await serverApiFetch<T>(path);
+  return { data: payload.data, meta: payload.meta };
 }
 
-/**
- * Find an article by slug.
- *
- * If your API has a dedicated endpoint such as:
- * /article/slug/:slug
- * then use that endpoint here.
- *
- * Otherwise this implementation searches the news API.
- */
-export async function getArticleBySlug(slug: string) {
-    const res = await fetch(
-        `${API_URL}/news?q=${encodeURIComponent(slug)}&limit=50`,
-        {
-            cache: "no-store",
-        }
-    );
+let csrfTokenCache: string | null = null;
 
-    if (!res.ok) {
-        return null;
-    }
-
-    const data = await res.json();
-
-    console.log("SEARCH SLUG:", slug);
-    console.log(
-        "SEARCH RESULTS:",
-        data.data?.map((item: { id: string; title: string }) => ({
-            id: item.id,
-            title: item.title,
-        }))
-    );
-
-    const articles = data.data;
-
-    if (!Array.isArray(articles)) {
-        return null;
-    }
-
-    return (
-        articles.find(
-            (article) => article.title === slug
-        ) ?? null
-    );
+export async function ensureCsrfToken(force = false): Promise<string> {
+  if (!force && csrfTokenCache) return csrfTokenCache;
+  const res = await fetch(`${apiBase()}/auth/csrf`, {
+    credentials: "include",
+    cache: "no-store",
+  });
+  const payload = (await res.json()) as ApiEnvelope<{ csrfToken: string }>;
+  if (!res.ok || !payload.success) throw new ApiError("Could not initialize security token", res.status);
+  csrfTokenCache = payload.data.csrfToken;
+  return csrfTokenCache;
 }
 
+/** Browser-side fetch with cookie auth + CSRF handling. */
+export async function apiFetch<T>(
+  path: string,
+  options: {
+    method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+    body?: unknown;
+    formData?: FormData;
+  } = {}
+): Promise<ApiEnvelope<T>> {
+  const method = options.method || (options.body !== undefined || options.formData ? "POST" : "GET");
+  const headers: Record<string, string> = { Accept: "application/json" };
+  let requestBody: BodyInit | undefined;
 
+  if (options.formData) {
+    requestBody = options.formData;
+  } else if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    requestBody = JSON.stringify(options.body);
+  }
 
-
-
-/**
- * Resolve a frontend slug.
- *
- * First checks whether the slug belongs to an article,
- * then checks whether it belongs to a category.
- */
-export async function getBySlug(slug: string) {
-    const article = await getArticleBySlug(slug);
-
-    if (article) {
-        return {
-            type: "article" as const,
-            data: article,
-        };
+  if (method !== "GET") {
+    let token = await ensureCsrfToken();
+    headers["X-CSRF-Token"] = token;
+    const attempt = () =>
+      fetch(`${apiBase()}${path}`, { method, headers: { ...headers }, body: requestBody, credentials: "include" });
+    let res = await attempt();
+    if (res.status === 403) {
+      // Token may be stale (e.g. cookie cleared) — refresh once and retry
+      const payload = await res.clone().json().catch(() => null);
+      if (payload?.error?.code === "CSRF_FAILED") {
+        csrfTokenCache = null;
+        token = await ensureCsrfToken(true);
+        headers["X-CSRF-Token"] = token;
+        res = await attempt();
+      }
     }
+    return parseClientResponse<T>(res);
+  }
 
-    const category = await getCategory(slug);
+  const res = await fetch(`${apiBase()}${path}`, { headers, credentials: "include", cache: "no-store" });
+  return parseClientResponse<T>(res);
+}
 
-    if (category) {
-        return {
-            type: "category" as const,
-            data: category,
-        };
-    }
+async function parseClientResponse<T>(res: Response): Promise<ApiEnvelope<T>> {
+  let payload: ApiEnvelope<T> | null = null;
+  try {
+    payload = (await res.json()) as ApiEnvelope<T>;
+  } catch {
+    // ignore
+  }
+  if (!res.ok || !payload?.success) {
+    throw new ApiError(
+      payload?.error?.message || `Request failed (${res.status})`,
+      res.status,
+      payload?.error?.code,
+      payload?.error?.details
+    );
+  }
+  return payload;
+}
 
+export async function clientApi<T>(
+  path: string,
+  options?: Parameters<typeof apiFetch>[1]
+): Promise<T> {
+  const payload = await apiFetch<T>(path, options);
+  return payload.data;
+}
+
+/* ------------------------------------------------------------------ */
+/* Auth                                                                */
+/* ------------------------------------------------------------------ */
+
+export async function login(identifier: string, password: string): Promise<User> {
+  const payload = await apiFetch<{ user: User }>("/auth/login", {
+    method: "POST",
+    body: { identifier, password },
+  });
+  return payload.data.user;
+}
+
+export async function register(input: {
+  name: string;
+  username: string;
+  email: string;
+  password: string;
+}): Promise<User> {
+  const payload = await apiFetch<{ user: User }>("/auth/register", { method: "POST", body: input });
+  return payload.data.user;
+}
+
+export async function logout(): Promise<void> {
+  await apiFetch("/auth/logout", { method: "POST" });
+  csrfTokenCache = null;
+}
+
+export async function getMe(): Promise<User | null> {
+  try {
+    const payload = await apiFetch<{ user: User }>("/auth/me", { method: "GET" });
+    return payload.data.user;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
+    throw error;
+  }
+}
+
+export async function getServerMe(cookieHeader: string): Promise<User | null> {
+  if (!cookieHeader) return null;
+  try {
+    const payload = await serverApiFetch<{ user: User }>("/auth/me", { cookie: cookieHeader });
+    return payload.data.user;
+  } catch {
     return null;
+  }
 }
 
+/* ------------------------------------------------------------------ */
+/* Public content                                                      */
+/* ------------------------------------------------------------------ */
+
+export async function fetchCategories(includeInactive = false): Promise<Category[]> {
+  const query = includeInactive ? "?all=1" : "";
+  try {
+    const { data } = await serverApiData<Category[]>(`/categories${query}`);
+    return data;
+  } catch {
+    // Client-side callers expect a rejection to render an error state
+    if (typeof window !== "undefined") throw new ApiError("Failed to fetch categories", 503);
+    return [];
+  }
+}
+
+export async function getArticles(params?: {
+  page?: number;
+  limit?: number;
+  category?: string;
+  tag?: string;
+  author?: string;
+  q?: string;
+  sort?: string;
+  status?: string;
+  scope?: string;
+  mine?: boolean;
+  featured?: boolean;
+}): Promise<{ articles: ArticleListItem[]; meta?: ApiMeta }> {
+  const query = buildQuery({
+    page: params?.page,
+    limit: params?.limit,
+    category: params?.category,
+    tag: params?.tag,
+    author: params?.author,
+    q: params?.q,
+    sort: params?.sort,
+    status: params?.status,
+    scope: params?.scope,
+    mine: params?.mine ? "true" : undefined,
+    featured: params?.featured ? "true" : undefined,
+  });
+  const { data, meta } = await serverApiData<ArticleListItem[]>(`/articles${query}`);
+  return { articles: data, meta };
+}
+
+export async function getArticleBySlug(slug: string, options: { track?: boolean } = {}): Promise<ArticleDetail | null> {
+  try {
+    const query = options.track === false ? "?track=0" : "";
+    const { data } = await serverApiData<ArticleDetail>(`/articles/${encodeURIComponent(slug)}${query}`);
+    return data;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) return null;
+    throw error;
+  }
+}
+
+export async function getCategoryBySlug(
+  slug: string,
+  params?: { page?: number; limit?: number; sort?: string }
+): Promise<{ category: Category; articles: ArticleListItem[]; meta?: ApiMeta } | null> {
+  try {
+    const query = buildQuery({ page: params?.page, limit: params?.limit, sort: params?.sort });
+    const { data, meta } = await serverApiData<{ category: Category; articles: ArticleListItem[] }>(
+      `/categories/${encodeURIComponent(slug)}${query}`
+    );
+    return { ...data, meta };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function getTagBySlug(
+  slug: string,
+  params?: { page?: number; limit?: number; sort?: string }
+): Promise<{ tag: Tag; articles: ArticleListItem[]; meta?: ApiMeta } | null> {
+  try {
+    const query = buildQuery({ page: params?.page, limit: params?.limit, sort: params?.sort });
+    const { data, meta } = await serverApiData<{ tag: Tag; articles: ArticleListItem[] }>(
+      `/tags/${encodeURIComponent(slug)}${query}`
+    );
+    return { ...data, meta };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function getAuthorByUsername(
+  username: string,
+  params?: { page?: number; limit?: number; sort?: string }
+): Promise<{ author: User; articles: ArticleListItem[]; meta?: ApiMeta } | null> {
+  try {
+    const query = buildQuery({ page: params?.page, limit: params?.limit, sort: params?.sort });
+    const { data, meta } = await serverApiData<{ author: User; articles: ArticleListItem[] }>(
+      `/authors/${encodeURIComponent(username)}${query}`
+    );
+    return { ...data, meta };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function getBreakingArticles(limit = 5): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(`/articles/breaking?limit=${limit}`);
+  return data;
+}
+
+export async function getMostRead(limit = 5): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(`/articles/most-read?limit=${limit}`);
+  return data;
+}
+
+export async function getTrending(limit = 6): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(`/articles/trending?limit=${limit}`);
+  return data;
+}
+
+export async function getPublicSettings(): Promise<Record<string, string>> {
+  try {
+    const { data } = await serverApiData<Record<string, string>>("/settings/public");
+    return data;
+  } catch {
+    return {};
+  }
+}
+
+export async function getCommentsForArticle(articleId: string): Promise<Comment[]> {
+  try {
+    const query = buildQuery({ articleId, limit: 50, sort: "oldest" });
+    const { data } = await serverApiData<Comment[]>(`/comments${query}`);
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+export interface HomeData {
+  breaking: ArticleListItem[];
+  hero: ArticleListItem[];
+  latest: ArticleListItem[];
+  mostRead: ArticleListItem[];
+  trending: ArticleListItem[];
+  categories: Category[];
+  sections: { category: Category; articles: ArticleListItem[] }[];
+  settings: Record<string, string>;
+}
+
+export async function getHomeData(): Promise<HomeData> {
+  const [breaking, heroResult, mostRead, trending, categories, settings] = await Promise.all([
+    getBreakingArticles(5),
+    getArticles({ limit: 4, sort: "latest" }),
+    getMostRead(5),
+    getTrending(6),
+    fetchCategories(),
+    getPublicSettings(),
+  ]);
+
+  const sectionCategories = categories.filter((c) => (c.articleCount ?? 0) > 0).slice(0, 4);
+  const sectionResults = await Promise.all(
+    sectionCategories.map(async (category) => {
+      try {
+        const { articles } = await getArticles({ category: category.slug, limit: 4 });
+        return { category, articles };
+      } catch {
+        return { category, articles: [] as ArticleListItem[] };
+      }
+    })
+  );
+
+  return {
+    breaking,
+    hero: heroResult.articles,
+    latest: heroResult.articles,
+    mostRead,
+    trending,
+    categories,
+    sections: sectionResults.filter((section) => section.articles.length > 0),
+    settings,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Formatting helpers                                                  */
+/* ------------------------------------------------------------------ */
+
+export function formatDate(value: string | Date | null | undefined, locale = "en-US"): string {
+  if (!value) return "";
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
+}
+
+export function formatDateTime(value: string | Date | null | undefined): string {
+  if (!value) return "";
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function timeAgo(value: string | Date | null | undefined): string {
+  if (!value) return "";
+  const date = typeof value === "string" ? new Date(value) : value;
+  const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
+  return formatDate(date);
+}
+
+export function readingTime(content?: string): number {
+  if (!content) return 2;
+  const words = content.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+export function siteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+}

@@ -1,0 +1,310 @@
+// TheInfoTik database schema (PostgreSQL)
+// Run: npm run db:push (dev) / npm run prisma:migrate (create migration)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  EDITOR
+  AUTHOR
+  MODERATOR
+  READER
+}
+
+enum ArticleStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SettingType {
+  STRING
+  NUMBER
+  BOOLEAN
+  JSON
+  TEXT
+}
+
+enum NotificationType {
+  ARTICLE_SUBMITTED
+  ARTICLE_APPROVED
+  ARTICLE_REJECTED
+  ARTICLE_PUBLISHED
+  COMMENT_PENDING
+  COMMENT_APPROVED
+  COMMENT_REJECTED
+  SYSTEM
+}
+
+model User {
+  id                  String     @id @default(cuid())
+  name                String
+  username            String     @unique
+  email               String     @unique
+  passwordHash        String     @map("password_hash")
+  avatarUrl           String?    @map("avatar_url")
+  bio                 String?
+  role                Role       @default(READER)
+  isActive            Boolean    @default(true) @map("is_active")
+  failedLoginAttempts Int        @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?  @map("locked_until")
+  lastLoginAt         DateTime?  @map("last_login_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  articles         Article[]        @relation("AuthoredArticles")
+  reviewedArticles Article[]        @relation("ReviewedArticles")
+  media            Media[]
+  comments         Comment[]
+  moderatedComments Comment[]       @relation("ModeratedComments")
+  bookmarks        Bookmark[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  settingsUpdated  SiteSetting[]
+  articleViews     ArticleView[]
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  parentId    String?  @map("parent_id")
+  imageId     String?  @map("image_id")
+  isActive    Boolean  @default(true) @map("is_active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  parent   Category?  @relation("CategoryParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryParent")
+  image    Media?     @relation("CategoryImage", fields: [imageId], references: [id], onDelete: SetNull)
+  articles Article[]
+
+  @@index([isActive, sortOrder])
+  @@map("categories")
+}
+
+model Article {
+  id             String        @id @default(cuid())
+  title          String
+  slug           String        @unique
+  excerpt        String?
+  content        String        @db.Text
+  coverImageId   String?       @map("cover_image_id")
+  status         ArticleStatus @default(DRAFT)
+  authorId       String        @map("author_id")
+  reviewerId     String?       @map("reviewer_id")
+  categoryId     String        @map("category_id")
+  seoTitle       String?       @map("seo_title")
+  seoDescription String?       @map("seo_description")
+  canonicalUrl   String?       @map("canonical_url")
+  isBreaking     Boolean       @default(false) @map("is_breaking")
+  isFeatured     Boolean       @default(false) @map("is_featured")
+  viewCount      Int           @default(0) @map("view_count")
+  publishedAt    DateTime?     @map("published_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  coverImage Media?        @relation("ArticleCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+  author     User          @relation("AuthoredArticles", fields: [authorId], references: [id], onDelete: Restrict)
+  reviewer   User?         @relation("ReviewedArticles", fields: [reviewerId], references: [id], onDelete: SetNull)
+  category   Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  tags       ArticleTag[]
+  comments   Comment[]
+  bookmarks  Bookmark[]
+  views      ArticleView[]
+  slugHistory ArticleSlugHistory[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId, status])
+  @@index([authorId, status])
+  @@map("articles")
+}
+
+model Tag {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  articles ArticleTag[]
+
+  @@map("tags")
+}
+
+model ArticleTag {
+  articleId String @map("article_id")
+  tagId     String @map("tag_id")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@unique([articleId, tagId])
+  @@index([tagId])
+  @@map("article_tags")
+}
+
+model ArticleSlugHistory {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  articleId String   @map("article_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@map("article_slug_history")
+}
+
+model Media {
+  id         String   @id @default(cuid())
+  uploadedBy String   @map("uploaded_by")
+  url        String
+  publicId   String   @map("public_id")
+  fileName   String   @map("file_name")
+  mimeType   String   @map("mime_type")
+  size       Int
+  width      Int?
+  height     Int?
+  altText    String?  @map("alt_text")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  uploader       User       @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+  articleCovers  Article[]  @relation("ArticleCover")
+  categoryImages Category[] @relation("CategoryImage")
+
+  @@index([createdAt])
+  @@map("media")
+}
+
+model Comment {
+  id          String        @id @default(cuid())
+  articleId   String        @map("article_id")
+  userId      String        @map("user_id")
+  parentId    String?       @map("parent_id")
+  content     String        @db.Text
+  status      CommentStatus @default(PENDING)
+  moderatedBy String?       @map("moderated_by")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  article   Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("CommentReplies")
+  moderator User?     @relation("ModeratedComments", fields: [moderatedBy], references: [id], onDelete: SetNull)
+
+  @@index([articleId, status])
+  @@index([userId])
+  @@map("comments")
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  articleId String   @map("article_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([articleId])
+  @@map("bookmarks")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?  @map("user_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  oldData    Json?    @map("old_data")
+  newData    Json?    @map("new_data")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SiteSetting {
+  id        String      @id @default(cuid())
+  key       String      @unique
+  value     String      @db.Text
+  type      SettingType @default(STRING)
+  updatedBy String?     @map("updated_by")
+  updatedAt DateTime    @updatedAt @map("updated_at")
+
+  editor User? @relation(fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@map("site_settings")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String
+  message   String           @db.Text
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model ArticleView {
+  id        String   @id @default(cuid())
+  articleId String   @map("article_id")
+  userId    String?  @map("user_id")
+  ipHash    String?  @map("ip_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([articleId, createdAt])
+  @@index([createdAt])
+  @@map("article_views")
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("newsletter_subscribers")
+}

@@ -1,0 +1,37 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_routes_1 = __importDefault(require("../modules/auth/auth.routes"));
+const user_routes_1 = __importDefault(require("../modules/users/user.routes"));
+const author_routes_1 = __importDefault(require("../modules/users/author.routes"));
+const article_routes_1 = __importDefault(require("../modules/articles/article.routes"));
+const category_routes_1 = __importDefault(require("../modules/categories/category.routes"));
+const tag_routes_1 = __importDefault(require("../modules/tags/tag.routes"));
+const media_routes_1 = __importDefault(require("../modules/media/media.routes"));
+const comment_routes_1 = __importDefault(require("../modules/comments/comment.routes"));
+const audit_log_routes_1 = __importDefault(require("../modules/audit-logs/audit-log.routes"));
+const analytics_routes_1 = __importDefault(require("../modules/analytics/analytics.routes"));
+const setting_routes_1 = __importDefault(require("../modules/settings/setting.routes"));
+const newsletter_routes_1 = __importDefault(require("../modules/newsletter/newsletter.routes"));
+const notification_routes_1 = __importDefault(require("../modules/notifications/notification.routes"));
+const bookmark_routes_1 = __importDefault(require("../modules/bookmarks/bookmark.routes"));
+const router = (0, express_1.Router)();
+router.use("/auth", auth_routes_1.default);
+router.use("/users", user_routes_1.default);
+router.use("/authors", author_routes_1.default);
+router.use("/articles", article_routes_1.default);
+router.use("/categories", category_routes_1.default);
+router.use("/tags", tag_routes_1.default);
+router.use("/media", media_routes_1.default);
+router.use("/comments", comment_routes_1.default);
+router.use("/audit-logs", audit_log_routes_1.default);
+router.use("/analytics", analytics_routes_1.default);
+router.use("/settings", setting_routes_1.default);
+router.use("/newsletter", newsletter_routes_1.default);
+router.use("/notifications", notification_routes_1.default);
+router.use("/bookmarks", bookmark_routes_1.default);
+exports.default = router;
+//# sourceMappingURL=index.js.map
