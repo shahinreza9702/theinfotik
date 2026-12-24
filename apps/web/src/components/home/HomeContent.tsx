@@ -120,7 +120,7 @@ export default async function HomeContent() {
                   <Link className="trending-list__link" href={`/${article.slug}`}>
                     <Image
                       className="trending-list__image"
-                      src={article.imageUrl || "/file.svg"}
+                      src={article.imageUrl || article.coverImage?.url || "/file.svg"}
                       alt={article.imageAlt || article.title}
                       width={96}
                       height={72}

@@ -128,26 +128,23 @@ async function main() {
   }
 
   const mediaItems = [
-    { id: "seed-media-ai", fileName: "ai-technology.jpg", photo: "photo-1518770660439-4636190af475", altText: "Circuit board close-up representing artificial intelligence" },
-    { id: "seed-media-business", fileName: "business-growth.jpg", photo: "photo-1454165804606-c3d57bc86b40", altText: "Business charts and financial reports on a desk" },
-    { id: "seed-media-sports", fileName: "stadium-cricket.jpg", photo: "photo-1461896836934-ffe607ba8211", altText: "Floodlights over a sports stadium at dusk" },
-    { id: "seed-media-politics", fileName: "parliament-building.jpg", photo: "photo-1529107386315-e1a2ed48a620", altText: "Government building with columns" },
-    { id: "seed-media-climate", fileName: "solar-climate.jpg", photo: "photo-1509391366360-2e959784a276", altText: "Solar panels under a bright sky" },
-    { id: "seed-media-food", fileName: "monsoon-food.jpg", photo: "photo-1504674900247-0877df9cc836", altText: "Traditional food spread on the table" },
-    { id: "seed-media-world", fileName: "global-summit.jpg", photo: "photo-1521295121783-8a321d551ad2", altText: "World leaders at an international summit" },
+    { fileName: "ai-technology.jpg", photo: "photo-1518770660439-4636190af475", altText: "Circuit board close-up representing artificial intelligence" },
+    { fileName: "business-growth.jpg", photo: "photo-1454165804606-c3d57bc86b40", altText: "Business charts and financial reports on a desk" },
+    { fileName: "stadium-cricket.jpg", photo: "photo-1461896836934-ffe607ba8211", altText: "Floodlights over a sports stadium at dusk" },
+    { fileName: "parliament-building.jpg", photo: "photo-1529107386315-e1a2ed48a620", altText: "Government building with columns" },
+    { fileName: "solar-climate.jpg", photo: "photo-1509391366360-2e959784a276", altText: "Solar panels under a bright sky" },
+    { fileName: "monsoon-food.jpg", photo: "photo-1504674900247-0877df9cc836", altText: "Traditional food spread on the table" },
+    { fileName: "global-summit.jpg", photo: "photo-1521295121783-8a321d551ad2", altText: "World leaders at an international summit" },
   ];
 
   const media: Record<string, { id: string; url: string }> = {};
   for (const item of mediaItems) {
     const url = `https://images.unsplash.com/${item.photo}?auto=format&fit=crop&w=1200&q=80`;
     const saved = await prisma.media.upsert({
-      where: { id: item.id },
+      where: { publicId: item.id },
       create: {
-        id: item.id,
-        uploadedBy: users.admin.id,
-        url,
-        publicId: item.id,
-        fileName: item.fileName,
+        id: item.        uploadedBy: users.admin.        url,
+        publicId: item.        fileName: item.fileName,
         mimeType: "image/jpeg",
         size: 240_000,
         width: 1200,
@@ -445,11 +442,8 @@ async function main() {
       excerpt: item.excerpt,
       content: item.content,
       status: item.status,
-      authorId: author.id,
-      reviewerId: item.reviewer ? users[item.reviewer].id : null,
-      categoryId: categories[item.category].id,
-      coverImageId: media[item.cover].id,
-      publishedAt: item.publishedAt ?? null,
+      authorId: author.      reviewerId: item.reviewer ? users[item.reviewer].id : null,
+      categoryId: categories[item.category].      coverImageId: media[item.cover].      publishedAt: item.publishedAt ?? null,
       viewCount: item.viewCount,
       isBreaking: item.isBreaking ?? false,
       isFeatured: item.isFeatured ?? false,
@@ -473,22 +467,15 @@ async function main() {
   await prisma.comment.upsert({
     where: { id: "seed-comment-approved" },
     create: {
-      id: "seed-comment-approved",
-      articleId: articles["ai-reshaping-bangladesh-tech-industry"].id,
-      userId: users.reader.id,
-      content: "Great overview! Would love to read more about local Bangla language models.",
+            articleId: articles["ai-reshaping-bangladesh-tech-industry"].      userId: users.reader.      content: "Great overview! Would love to read more about local Bangla language models.",
       status: CommentStatus.APPROVED,
-      moderatedBy: users.moderator.id,
-    },
+      moderatedBy: users.moderator.    },
     update: {},
   });
   await prisma.comment.upsert({
     where: { id: "seed-comment-pending" },
     create: {
-      id: "seed-comment-pending",
-      articleId: articles["bangladesh-economy-growth-forecast"].id,
-      userId: users.reader.id,
-      content: "How does this forecast account for global inflation?",
+            articleId: articles["bangladesh-economy-growth-forecast"].      userId: users.reader.      content: "How does this forecast account for global inflation?",
       status: CommentStatus.PENDING,
     },
     update: {},
@@ -506,13 +493,10 @@ async function main() {
   for (let day = 0; day < 30; day += 1) {
     for (let i = 0; i < 4; i += 1) {
       const item = publishedArticles[(day + i) % publishedArticles.length];
-      const id = `seed-view-${day}-${i}`;
-      await prisma.articleView.upsert({
-        where: { id },
+            await prisma.articleView.upsert({
+        where: { id: undefined },
         create: {
-          id,
-          articleId: articles[item.slug].id,
-          createdAt: new Date(now - day * 24 * 60 * 60 * 1000 - i * 60 * 60 * 1000),
+                    articleId: articles[item.slug].          createdAt: new Date(now - day * 24 * 60 * 60 * 1000 - i * 60 * 60 * 1000),
         },
         update: {},
       });
@@ -523,9 +507,7 @@ async function main() {
   await prisma.notification.upsert({
     where: { id: "seed-notification-welcome" },
     create: {
-      id: "seed-notification-welcome",
-      userId: users.author.id,
-      type: NotificationType.SYSTEM,
+            userId: users.author.      type: NotificationType.SYSTEM,
       title: "Welcome to TheInfoTik",
       message: "Your author account is ready. Start a draft or submit a story for review.",
     },

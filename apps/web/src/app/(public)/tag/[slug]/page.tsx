@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ApiError, getTagBySlug, siteUrl } from "@/lib/api";
+import { getTagBySlug, siteUrl } from "@/lib/api";
 import ListingView from "@/components/article/ListingView";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;

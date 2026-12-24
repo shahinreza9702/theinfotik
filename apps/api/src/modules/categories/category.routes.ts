@@ -74,6 +74,16 @@ router.get("/", optionalAuth, async (req, res) => {
   );
 });
 
+// GET /api/categories/id/:id — admin edit lookup
+router.get("/id/:id", authenticate, requireRole(...ADMIN_ROLES), async (req, res) => {
+  const category = await prisma.category.findUnique({
+    where: { id: String(req.params.id) },
+    include: categoryInclude,
+  });
+  if (!category) throw notFound("Category");
+  sendSuccess(res, mapCategory(category));
+});
+
 // GET /api/categories/:slug — category landing page with paginated published articles
 router.get("/:slug", async (req, res) => {
   const category = await prisma.category.findUnique({

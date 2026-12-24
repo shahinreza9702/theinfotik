@@ -10,7 +10,6 @@ import { errorHandler, notFoundHandler } from "./middlewares/error";
 import { apiLimiter } from "./middlewares/rateLimit";
 import { uploadDir } from "./modules/media/media.routes";
 import apiRoutes from "./routes/index";
-import { sendSuccess } from "./utils/http";
 
 export function createApp() {
   const app = express();
@@ -46,14 +45,20 @@ export function createApp() {
   // Uploaded media (dev/local storage)
   app.use("/uploads", express.static(uploadDir, { maxAge: "7d", dotfiles: "deny", index: false }));
 
+  // Public health probe. Intentionally returns only minimal, non-sensitive fields.
   app.get("/api/health", async (_req, res) => {
     try {
-      await prisma.$queryRaw`SELECT 1`;
-      sendSuccess(res, { status: "ok", database: "connected", timestamp: new Date().toISOString() });
+      await prisma.$runCommandRaw({ ping: 1 });
+      res.status(200).json({
+        status: "ok",
+        database: "connected",
+        provider: "mongodb",
+      });
     } catch {
       res.status(503).json({
-        success: false,
-        error: { message: "Database unavailable", code: "DB_UNAVAILABLE" },
+        status: "error",
+        database: "unavailable",
+        provider: "mongodb",
       });
     }
   });

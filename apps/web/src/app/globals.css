@@ -1,8 +1,8 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 /* =========================================================================
-   The Infotik — stylesheet
-   Layers: 1 Tokens · 2 Reset & base · 3 Utilities · 4 Components · 5 Media
+   The Infotik â€” stylesheet
+   Layers: 1 Tokens Â· 2 Reset & base Â· 3 Utilities Â· 4 Components Â· 5 Media
    ========================================================================= */
 
 /* ---------- 1. Tokens ---------- */
@@ -2371,4 +2371,194 @@ padding: var(--space-6) 0;
     .category-sidebar{
         grid-template-columns: 1fr;
     }
+}
+
+
+/* =========================================================================
+   Admin panel theme + editor/preview typography
+   Tokens are scoped under --adm-* so the public site's design tokens remain
+   untouched. Tailwind utilities read these through @theme inline.
+   ========================================================================= */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --adm-background: #f4f6fb;
+  --adm-foreground: #0f172a;
+  --adm-card: #ffffff;
+  --adm-card-foreground: #0f172a;
+  --adm-popover: #ffffff;
+  --adm-popover-foreground: #0f172a;
+  --adm-primary: #1d4ed8;
+  --adm-primary-foreground: #ffffff;
+  --adm-secondary: #eef2f7;
+  --adm-secondary-foreground: #0f172a;
+  --adm-muted: #eef2f7;
+  --adm-muted-foreground: #64748b;
+  --adm-accent: #eff6ff;
+  --adm-accent-foreground: #1e3a8a;
+  --adm-destructive: #dc2626;
+  --adm-destructive-foreground: #ffffff;
+  --adm-success: #059669;
+  --adm-success-foreground: #ffffff;
+  --adm-warning: #d97706;
+  --adm-warning-foreground: #ffffff;
+  --adm-border: #e2e8f0;
+  --adm-input: #e2e8f0;
+  --adm-ring: #2563eb;
+  --adm-sidebar: #ffffff;
+  --adm-sidebar-foreground: #334155;
+  --adm-sidebar-accent: #eff6ff;
+  --adm-sidebar-border: #e2e8f0;
+}
+
+.admin-root.dark {
+  --adm-background: #080d19;
+  --adm-foreground: #e5edf9;
+  --adm-card: #0f172a;
+  --adm-card-foreground: #e5edf9;
+  --adm-popover: #111c33;
+  --adm-popover-foreground: #e5edf9;
+  --adm-primary: #3b82f6;
+  --adm-primary-foreground: #ffffff;
+  --adm-secondary: #1a2540;
+  --adm-secondary-foreground: #e5edf9;
+  --adm-muted: #1a2540;
+  --adm-muted-foreground: #94a3b8;
+  --adm-accent: #172554;
+  --adm-accent-foreground: #bfdbfe;
+  --adm-destructive: #ef4444;
+  --adm-destructive-foreground: #ffffff;
+  --adm-success: #10b981;
+  --adm-success-foreground: #042f2e;
+  --adm-warning: #f59e0b;
+  --adm-warning-foreground: #451a03;
+  --adm-border: #1e293b;
+  --adm-input: #243149;
+  --adm-ring: #60a5fa;
+  --adm-sidebar: #0b1324;
+  --adm-sidebar-foreground: #cbd5e1;
+  --adm-sidebar-accent: #172554;
+  --adm-sidebar-border: #1e293b;
+}
+
+@theme inline {
+  --color-background: var(--adm-background);
+  --color-foreground: var(--adm-foreground);
+  --color-card: var(--adm-card);
+  --color-card-foreground: var(--adm-card-foreground);
+  --color-popover: var(--adm-popover);
+  --color-popover-foreground: var(--adm-popover-foreground);
+  --color-primary: var(--adm-primary);
+  --color-primary-foreground: var(--adm-primary-foreground);
+  --color-secondary: var(--adm-secondary);
+  --color-secondary-foreground: var(--adm-secondary-foreground);
+  --color-muted: var(--adm-muted);
+  --color-muted-foreground: var(--adm-muted-foreground);
+  --color-accent: var(--adm-accent);
+  --color-accent-foreground: var(--adm-accent-foreground);
+  --color-destructive: var(--adm-destructive);
+  --color-destructive-foreground: var(--adm-destructive-foreground);
+  --color-success: var(--adm-success);
+  --color-success-foreground: var(--adm-success-foreground);
+  --color-warning: var(--adm-warning);
+  --color-warning-foreground: var(--adm-warning-foreground);
+  --color-border: var(--adm-border);
+  --color-input: var(--adm-input);
+  --color-ring: var(--adm-ring);
+  --color-sidebar: var(--adm-sidebar);
+  --color-sidebar-foreground: var(--adm-sidebar-foreground);
+  --color-sidebar-accent: var(--adm-sidebar-accent);
+  --color-sidebar-border: var(--adm-sidebar-border);
+}
+
+.admin-root {
+  min-height: 100vh;
+  background-color: var(--adm-background);
+  color: var(--adm-foreground);
+  color-scheme: light;
+}
+
+.admin-root.dark {
+  color-scheme: dark;
+}
+
+.admin-root a {
+  color: inherit;
+}
+
+.admin-root ::selection {
+  background: color-mix(in srgb, var(--adm-primary) 24%, transparent);
+}
+
+.admin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--adm-border) transparent;
+}
+
+.admin-prose {
+  color: var(--adm-card-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.admin-prose > * + * { margin-top: 0.9em; }
+.admin-prose h1, .admin-prose h2, .admin-prose h3, .admin-prose h4 {
+  color: var(--adm-foreground);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  margin-top: 1.4em;
+}
+.admin-prose h1 { font-size: 1.875rem; }
+.admin-prose h2 { font-size: 1.5rem; }
+.admin-prose h3 { font-size: 1.25rem; }
+.admin-prose h4 { font-size: 1.075rem; }
+.admin-prose p { margin: 0.75em 0; }
+.admin-prose ul { list-style: disc; padding-left: 1.35rem; margin: 0.75em 0; }
+.admin-prose ol { list-style: decimal; padding-left: 1.35rem; margin: 0.75em 0; }
+.admin-prose li { list-style: inherit; margin: 0.3em 0; }
+.admin-prose blockquote {
+  border-left: 3px solid var(--adm-primary);
+  padding: 0.35rem 0 0.35rem 1rem;
+  color: var(--adm-muted-foreground);
+  font-style: italic;
+  margin: 1rem 0;
+}
+
+.admin-editor img {
+  cursor: pointer;
+  transition: outline-color 160ms ease, box-shadow 160ms ease;
+}
+
+.admin-editor img[data-editor-selected="true"] {
+  outline: 3px solid hsl(var(--primary));
+  outline-offset: 4px;
+  box-shadow: 0 0 0 6px hsl(var(--primary) / 0.14);
+}
+.admin-prose a { color: var(--adm-primary); text-decoration: underline; text-underline-offset: 3px; }
+.admin-prose strong { font-weight: 700; color: var(--adm-foreground); }
+.admin-prose em { font-style: italic; }
+.admin-prose u { text-decoration: underline; }
+.admin-prose s { text-decoration: line-through; }
+.admin-prose img { border-radius: 0.75rem; max-width: 100%; height: auto; margin: 1rem 0; }
+.admin-prose pre {
+  background: #0b1324;
+  color: #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+.admin-prose code {
+  background: var(--adm-muted);
+  border-radius: 0.3rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.875em;
+}
+.admin-prose pre code { background: transparent; padding: 0; }
+.admin-prose hr { border: 0; border-top: 1px solid var(--adm-border); margin: 1.5rem 0; }
+.admin-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--adm-muted-foreground);
+  pointer-events: none;
 }

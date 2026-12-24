@@ -432,7 +432,7 @@ export function buildArticleWhere(
 export function articleOrderBy(sort?: string): Prisma.ArticleOrderByWithRelationInput[] {
   switch (sort) {
     case "oldest":
-      return [{ publishedAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }];
+      return [{ publishedAt: "asc" }, { createdAt: "asc" }];
     case "popular":
       return [{ viewCount: "desc" }, { publishedAt: "desc" }];
     case "title":
@@ -441,7 +441,7 @@ export function articleOrderBy(sort?: string): Prisma.ArticleOrderByWithRelation
       return [{ createdAt: "desc" }];
     case "latest":
     default:
-      return [{ publishedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }];
+      return [{ publishedAt: "desc" }, { createdAt: "desc" }];
   }
 }
 

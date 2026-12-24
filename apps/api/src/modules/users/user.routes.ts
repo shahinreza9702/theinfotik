@@ -26,6 +26,14 @@ const userSelect = {
   updatedAt: true,
 } as const;
 
+const strongPassword = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .max(72, "Password must be at most 72 characters")
+  .regex(/[a-z]/, "Password must include a lowercase letter")
+  .regex(/[A-Z]/, "Password must include an uppercase letter")
+  .regex(/[0-9]/, "Password must include a number");
+
 const profileUpdateSchema = z
   .object({
     name: z.string().trim().min(2).max(80).optional(),
@@ -50,13 +58,26 @@ const adminUpdateSchema = z
       .string()
       .trim()
       .toLowerCase()
-      .regex(/^[a-z0-9_]{3,30}$/)
+      .regex(/^[a-z0-9_]{3,30}$/, "Username must be 3-30 chars: letters, numbers, underscore")
       .optional(),
     email: z.string().trim().toLowerCase().email().max(120).optional(),
     bio: z.string().trim().max(500).nullable().optional(),
     isActive: z.boolean().optional(),
   })
   .strict();
+
+async function assertSuperAdminRemains(existing: { id: string; role: Role; isActive: boolean }, next: { role?: Role; isActive?: boolean }) {
+  const nextRole = next.role ?? existing.role;
+  const nextActive = next.isActive ?? existing.isActive;
+  if (existing.role !== Role.SUPER_ADMIN || !existing.isActive) return;
+  if (nextRole === Role.SUPER_ADMIN && nextActive) return;
+  const otherActiveSupers = await prisma.user.count({
+    where: { role: Role.SUPER_ADMIN, isActive: true, id: { not: existing.id } },
+  });
+  if (otherActiveSupers === 0) {
+    throw conflict("At least one active SUPER_ADMIN account is required");
+  }
+}
 
 // PATCH /api/users/me — own profile
 router.patch("/me", authenticate, validateBody(profileUpdateSchema), async (req, res) => {
@@ -92,13 +113,7 @@ router.patch(
   validateBody(
     z.object({
       currentPassword: z.string().min(1).max(200),
-      newPassword: z
-        .string()
-        .min(8)
-        .max(72)
-        .regex(/[a-z]/)
-        .regex(/[A-Z]/)
-        .regex(/[0-9]/),
+      newPassword: strongPassword,
     })
   ),
   async (req, res) => {
@@ -118,12 +133,19 @@ router.patch(
 router.get("/", authenticate, requireRole(...ADMIN_ROLES), async (req, res) => {
   const { page, limit, skip, take } = getPagination(req.query as Record<string, unknown>, { page: 1, limit: 20 });
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-  const roleParam = typeof req.query.role === "string" ? req.query.role : "";
-  if (roleParam && !Object.values(Role).includes(roleParam as Role)) {
+  const roleParam = typeof req.query.role === "string" ? req.query.role.trim() : "";
+  const activeParam = typeof req.query.isActive === "string" ? req.query.isActive.trim().toLowerCase() : "";
+
+  if (roleParam && roleParam !== "ALL" && !Object.values(Role).includes(roleParam as Role)) {
     throw new AppError(422, "Invalid role filter", "VALIDATION_ERROR");
   }
+  if (activeParam && !["true", "false"].includes(activeParam)) {
+    throw new AppError(422, "Invalid active status filter", "VALIDATION_ERROR");
+  }
+
   const where: Prisma.UserWhereInput = {
-    ...(roleParam ? { role: roleParam as Role } : {}),
+    ...(roleParam && roleParam !== "ALL" ? { role: roleParam as Role } : {}),
+    ...(activeParam ? { isActive: activeParam === "true" } : {}),
     ...(q
       ? {
           OR: [
@@ -141,6 +163,13 @@ router.get("/", authenticate, requireRole(...ADMIN_ROLES), async (req, res) => {
   sendSuccess(res, users, paginationMeta(total, page, limit));
 });
 
+// GET /api/users/:id — admin user detail
+router.get("/:id", authenticate, requireRole(...ADMIN_ROLES), async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: userSelect });
+  if (!user) throw notFound("User");
+  sendSuccess(res, { user });
+});
+
 // PATCH /api/users/:id/role — only SUPER_ADMIN
 router.patch(
   "/:id/role",
@@ -155,10 +184,7 @@ router.patch(
       sendSuccess(res, { user: existing });
       return;
     }
-    if (existing.role === Role.SUPER_ADMIN) {
-      const remaining = await prisma.user.count({ where: { role: Role.SUPER_ADMIN, isActive: true } });
-      if (remaining <= 1) throw conflict("At least one active SUPER_ADMIN account is required");
-    }
+    await assertSuperAdminRemains(existing, { role });
     const user = await prisma.user.update({ where: { id: existing.id }, data: { role }, select: userSelect });
     await writeAudit({
       req,
@@ -172,6 +198,36 @@ router.patch(
   }
 );
 
+// POST /api/users/:id/reset-password — admin sets a new password
+router.post(
+  "/:id/reset-password",
+  authenticate,
+  requireRole(...ADMIN_ROLES),
+  validateBody(z.object({ newPassword: strongPassword }).strict()),
+  async (req, res) => {
+    const { newPassword } = req.body as { newPassword: string };
+    const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: userSelect });
+    if (!existing) throw notFound("User");
+    if (existing.role === Role.SUPER_ADMIN && req.user!.role !== Role.SUPER_ADMIN) {
+      throw forbidden("Only a SUPER_ADMIN can reset a SUPER_ADMIN password");
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await prisma.user.update({
+      where: { id: existing.id },
+      data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
+    });
+    await writeAudit({
+      req,
+      action: "USER_PASSWORD_RESET",
+      entityType: "User",
+      entityId: existing.id,
+      oldData: { username: existing.username, role: existing.role },
+      newData: { resetByAdmin: true },
+    });
+    sendSuccess(res, { message: "Password has been reset" });
+  }
+);
+
 // PATCH /api/users/:id — admin account management (no role changes here)
 router.patch("/:id", authenticate, requireRole(...ADMIN_ROLES), validateBody(adminUpdateSchema), async (req, res) => {
   const existing = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: userSelect });
@@ -181,9 +237,8 @@ router.patch("/:id", authenticate, requireRole(...ADMIN_ROLES), validateBody(adm
   if (existing.id === req.user!.id && input.isActive === false) {
     throw forbidden("You cannot deactivate your own account");
   }
-  if (existing.role === Role.SUPER_ADMIN && input.isActive === false) {
-    const remaining = await prisma.user.count({ where: { role: Role.SUPER_ADMIN, isActive: true } });
-    if (remaining <= 1) throw conflict("At least one active SUPER_ADMIN account is required");
+  if (input.isActive === false) {
+    await assertSuperAdminRemains(existing, { isActive: false });
   }
 
   if (input.username && input.username !== existing.username) {
@@ -205,7 +260,7 @@ router.patch("/:id", authenticate, requireRole(...ADMIN_ROLES), validateBody(adm
   const user = await prisma.user.update({ where: { id: existing.id }, data, select: userSelect });
   await writeAudit({
     req,
-    action: "USER_UPDATE",
+    action: input.isActive !== undefined && input.isActive !== existing.isActive ? (input.isActive ? "USER_ACTIVATE" : "USER_DEACTIVATE") : "USER_UPDATE",
     entityType: "User",
     entityId: user.id,
     oldData: { name: existing.name, username: existing.username, email: existing.email, isActive: existing.isActive },

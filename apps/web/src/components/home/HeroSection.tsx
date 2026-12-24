@@ -31,7 +31,7 @@ const HeroSection = ({ articles = [] }: HeroSectionProps) => {
         <article className="media-card media-card--lead">
           <Link className="media-card__link" href={`/${mainNews.slug}`}>
             <Image
-              src={mainNews.imageUrl || "/file.svg"}
+              src={mainNews.imageUrl || mainNews.coverImage?.url || "/file.svg"}
               alt={mainNews.imageAlt || mainNews.title}
               width={864}
               height={576}
@@ -65,7 +65,7 @@ const HeroSection = ({ articles = [] }: HeroSectionProps) => {
               <article className="media-card">
                 <Link className="media-card__link" href={`/${sideNews[0].slug}`}>
                   <Image
-                    src={sideNews[0].imageUrl || "/file.svg"}
+                    src={sideNews[0].imageUrl || sideNews[0].coverImage?.url || "/file.svg"}
                     alt={sideNews[0].imageAlt || sideNews[0].title}
                     width={522}
                     height={348}
@@ -92,7 +92,7 @@ const HeroSection = ({ articles = [] }: HeroSectionProps) => {
                   <article className="media-card" key={item.id}>
                     <Link className="media-card__link" href={`/${item.slug}`}>
                       <Image
-                        src={item.imageUrl || "/file.svg"}
+                        src={item.imageUrl || item.coverImage?.url || "/file.svg"}
                         alt={item.imageAlt || item.title}
                         width={300}
                         height={200}

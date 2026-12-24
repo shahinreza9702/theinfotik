@@ -19,7 +19,11 @@
   "keywords": [],
   "type": "commonjs",
   "devDependencies": {
-    "turbo": "^2.11.9",
+    "turbo": "^2.11.17",
     "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "deepmerge-ts": "^8.0.3",
+    "effect": "^3.22.1"
   }
 }

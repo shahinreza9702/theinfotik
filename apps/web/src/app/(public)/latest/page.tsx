@@ -21,22 +21,8 @@ async function LatestContent({ searchParams }: { searchParams: SearchParams }) {
   const sort = ["latest", "oldest", "popular", "title"].includes(first(sp.sort) ?? "")
     ? (first(sp.sort) as string)
     : "latest";
-  try {
-    const { articles, meta } = await getArticles({ page, limit: 12, sort });
-    return (
-      <ListingView
-        eyebrow="Newsroom"
-        title="Latest News"
-        description="Every recently published story from TheInfotik, newest first."
-        basePath="/latest"
-        articles={articles}
-        page={meta?.page ?? page}
-        totalPages={meta?.totalPages ?? 1}
-        sort={sort}
-        featured
-      />
-    );
-  } catch {
+  let result: Awaited<ReturnType<typeof getArticles>> | null = null;
+  try { result = await getArticles({ page, limit: 12, sort }); } catch {
     return (
       <div className="empty-state">
         <h1>Unable to load the latest news</h1>
@@ -44,6 +30,20 @@ async function LatestContent({ searchParams }: { searchParams: SearchParams }) {
       </div>
     );
   }
+  const { articles, meta } = result;
+  return (
+    <ListingView
+      eyebrow="Newsroom"
+      title="Latest News"
+      description="Every recently published story from TheInfotik, newest first."
+      basePath="/latest"
+      articles={articles}
+      page={meta?.page ?? page}
+      totalPages={meta?.totalPages ?? 1}
+      sort={sort}
+      featured
+    />
+  );
 }
 
 export default function LatestPage({ searchParams }: { searchParams: SearchParams }) {

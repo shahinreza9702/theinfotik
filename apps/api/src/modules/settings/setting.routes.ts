@@ -5,6 +5,7 @@ import { prisma } from "../../database/prisma";
 import { ADMIN_ROLES, authenticate, requireRole } from "../../middlewares/auth";
 import { validateBody } from "../../middlewares/validate";
 import { writeAudit } from "../../utils/audit";
+import { notFound } from "../../utils/errors";
 import { sendSuccess } from "../../utils/http";
 
 const router = Router();
@@ -97,5 +98,21 @@ router.patch(
     sendSuccess(res, updated);
   }
 );
+
+// DELETE /api/settings/:key — remove a setting (admins)
+router.delete("/:key", authenticate, requireRole(...ADMIN_ROLES), async (req, res) => {
+  const key = String(req.params.key).trim();
+  const existing = await prisma.siteSetting.findUnique({ where: { key } });
+  if (!existing) throw notFound("Setting");
+  await prisma.siteSetting.delete({ where: { key } });
+  await writeAudit({
+    req,
+    action: "SETTINGS_DELETE",
+    entityType: "SiteSetting",
+    entityId: existing.id,
+    oldData: { key: existing.key, value: existing.value, type: existing.type },
+  });
+  sendSuccess(res, { message: "Setting deleted", key });
+});
 
 export default router;

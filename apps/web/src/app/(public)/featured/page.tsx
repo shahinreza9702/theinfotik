@@ -21,23 +21,8 @@ async function FeaturedContent({ searchParams }: { searchParams: SearchParams })
   const sort = ["latest", "oldest", "popular", "title"].includes(first(sp.sort) ?? "")
     ? (first(sp.sort) as string)
     : "latest";
-  try {
-    const { articles, meta } = await getArticles({ page, limit: 12, sort, featured: true });
-    return (
-      <ListingView
-        eyebrow="Editor's Picks"
-        title="Featured Stories"
-        description="In-depth reporting and the stories our editors think matter most right now."
-        basePath="/featured"
-        articles={articles}
-        page={meta?.page ?? page}
-        totalPages={meta?.totalPages ?? 1}
-        sort={sort}
-        featured
-        emptyMessage="No featured stories yet."
-      />
-    );
-  } catch {
+  let result: Awaited<ReturnType<typeof getArticles>> | null = null;
+  try { result = await getArticles({ page, limit: 12, sort, featured: true }); } catch {
     return (
       <div className="empty-state">
         <h1>Unable to load featured stories</h1>
@@ -45,6 +30,21 @@ async function FeaturedContent({ searchParams }: { searchParams: SearchParams })
       </div>
     );
   }
+  const { articles, meta } = result;
+  return (
+    <ListingView
+      eyebrow="Editor's Picks"
+      title="Featured Stories"
+      description="In-depth reporting and the stories our editors think matter most right now."
+      basePath="/featured"
+      articles={articles}
+      page={meta?.page ?? page}
+      totalPages={meta?.totalPages ?? 1}
+      sort={sort}
+      featured
+      emptyMessage="No featured stories yet."
+    />
+  );
 }
 
 export default function FeaturedPage({ searchParams }: { searchParams: SearchParams }) {

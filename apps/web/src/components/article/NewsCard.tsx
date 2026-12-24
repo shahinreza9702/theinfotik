@@ -13,7 +13,7 @@ export default function NewsCard({ article, priority = false, showExcerpt = true
     <article className="news-card">
       <Link className="news-card__media" href={`/${article.slug}`} tabIndex={-1} aria-hidden="true">
         <Image
-          src={article.imageUrl || "/file.svg"}
+        src={article.imageUrl || article.coverImage?.url || "/file.svg"}
           alt={article.imageAlt || article.title}
           width={640}
           height={400}

@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import path from "node:path";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 // Load .env from the api workspace first, then the repo root.
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
@@ -13,16 +13,18 @@ const boolFromString = z.preprocess(
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().positive().default(4000),
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  PORT: z.coerce.number().int().positive().default(5000),
+  MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  MONGODB_DB: z.string().default("theinfotik"),
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters").default("dev-only-insecure-jwt-secret-change-me"),
   JWT_EXPIRES_IN: z.string().default("7d"),
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
-  API_PUBLIC_URL: z.string().default("http://localhost:4000"),
+  API_PUBLIC_URL: z.string().default("http://localhost:5000"),
   COOKIE_SECURE: boolFromString.default(false),
   COOKIE_SAMESITE: z.enum(["lax", "strict", "none"]).default("lax"),
   UPLOAD_DIR: z.string().default("uploads"),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(5 * 1024 * 1024),
+  IMGBB_API_KEY: z.string().trim().default(""),
 });
 
 const parsed = envSchema.safeParse(process.env);

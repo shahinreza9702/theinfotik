@@ -90,6 +90,13 @@ router.get("/", optionalAuth, async (req, res) => {
   sendSuccess(res, tags.map(mapTag));
 });
 
+// GET /api/tags/id/:id — admin edit lookup
+router.get("/id/:id", authenticate, requireRole(...STAFF_ROLES), async (req, res) => {
+  const tag = await prisma.tag.findUnique({ where: { id: String(req.params.id) }, include: tagInclude });
+  if (!tag) throw notFound("Tag");
+  sendSuccess(res, mapTag(tag));
+});
+
 // GET /api/tags/:slug — tag landing page with paginated published articles
 router.get("/:slug", async (req, res) => {
   const tag = await prisma.tag.findUnique({ where: { slug: String(req.params.slug) }, include: tagInclude });
@@ -210,7 +217,10 @@ router.patch("/:id", authenticate, requireRole(...STAFF_ROLES), validateBody(upd
 router.delete("/:id", authenticate, requireRole(...ADMIN_ROLES, Role.EDITOR), async (req, res) => {
   const existing = await prisma.tag.findUnique({ where: { id: String(req.params.id) } });
   if (!existing) throw notFound("Tag");
-  await prisma.tag.delete({ where: { id: existing.id } });
+  await prisma.$transaction([
+    prisma.articleTag.deleteMany({ where: { tagId: existing.id } }),
+    prisma.tag.delete({ where: { id: existing.id } }),
+  ]);
   await writeAudit({
     req,
     action: "TAG_DELETE",

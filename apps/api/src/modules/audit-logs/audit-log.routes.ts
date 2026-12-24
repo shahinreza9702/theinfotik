@@ -18,6 +18,12 @@ router.get("/", authenticate, requireRole(...ADMIN_ROLES), async (req, res) => {
   if (q.action) where.action = { contains: q.action, mode: "insensitive" };
   if (q.userId) where.userId = q.userId;
   if (q.entityId) where.entityId = q.entityId;
+  if (q.q) {
+    where.OR = [
+      { action: { contains: q.q, mode: "insensitive" } },
+      { entityType: { contains: q.q, mode: "insensitive" } },
+    ];
+  }
 
   const [total, logs] = await Promise.all([
     prisma.auditLog.count({ where }),

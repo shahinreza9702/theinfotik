@@ -110,17 +110,17 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
         </div>
       </header>
 
-      {article.coverImage && (
+      {(article.coverImage || article.imageUrl) && (
         <figure className="article-cover">
           <Image
-            src={article.coverImage.url}
-            alt={article.coverImage.alt || article.coverImage.altText || article.title}
+            src={article.coverImage?.url || article.imageUrl || "/file.svg"}
+            alt={article.coverImage?.alt || article.coverImage?.altText || article.imageAlt || article.title}
             width={1200}
             height={750}
             priority
             sizes="(max-width: 1000px) 100vw, 900px"
           />
-          {article.coverImage.altText && <figcaption>{article.coverImage.altText}</figcaption>}
+          {article.coverImage?.altText && <figcaption>{article.coverImage.altText}</figcaption>}
         </figure>
       )}
 

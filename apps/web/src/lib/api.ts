@@ -5,7 +5,7 @@
  * same public URL) so the Next.js server can talk to the backend directly.
  */
 
-const BROWSER_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
+const BROWSER_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
 const SERVER_API_URL = (process.env.API_URL || BROWSER_API_URL).replace(/\/$/, "");
 
 function apiBase(): string {
@@ -65,6 +65,7 @@ export interface Category {
   sortOrder: number;
   articleCount?: number;
   parent?: { id: string; name: string; slug: string } | null;
+  image?: { id: string; url: string; altText?: string | null } | null;
   _count?: { articles: number; children: number };
   createdAt?: string;
   updatedAt?: string;
@@ -129,13 +130,15 @@ export interface ArticleDetail extends ArticleListItem {
   nextArticle?: { slug: string; title: string } | null;
 }
 
+export type CommentStatus = "PENDING" | "APPROVED" | "REJECTED";
+
 export interface Comment {
   id: string;
   articleId: string;
   userId: string;
   parentId?: string | null;
   content: string;
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: CommentStatus;
   moderatedBy?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -148,7 +151,7 @@ export interface Comment {
 export interface MediaItem {
   id: string;
   url: string;
-  publicId: string;
+  publicId?: string;
   fileName: string;
   mimeType: string;
   size: number;
@@ -157,6 +160,102 @@ export interface MediaItem {
   altText?: string | null;
   createdAt: string;
   uploader?: { id: string; name: string; username: string };
+}
+
+export interface MediaStatus {
+  provider: "imgbb" | "local";
+  imgbbConfigured: boolean;
+  maxUploadBytes: number;
+  allowedMimeTypes: string[];
+}
+
+export type NotificationType =
+  | "ARTICLE_SUBMITTED"
+  | "ARTICLE_APPROVED"
+  | "ARTICLE_REJECTED"
+  | "ARTICLE_PUBLISHED"
+  | "COMMENT_PENDING"
+  | "COMMENT_APPROVED"
+  | "COMMENT_REJECTED"
+  | "SYSTEM";
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsPayload {
+  notifications: NotificationItem[];
+  unreadCount: number;
+}
+
+export interface AuditLogItem {
+  id: string;
+  userId: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  oldData: unknown;
+  newData: unknown;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  user?: { id: string; name: string; username: string; role: Role } | null;
+}
+
+export interface SiteSettingItem {
+  id: string;
+  key: string;
+  value: string;
+  type: "STRING" | "NUMBER" | "BOOLEAN" | "JSON" | "TEXT";
+  updatedBy?: string | null;
+  updatedAt?: string;
+  editor?: { id: string; name: string; username: string } | null;
+}
+
+export interface CommentCounts {
+  ALL: number;
+  PENDING: number;
+  APPROVED: number;
+  REJECTED: number;
+}
+
+export interface AnalyticsOverview {
+  totals: {
+    articles: number;
+    publishedArticles: number;
+    users: number;
+    media: number;
+    pendingComments: number;
+    newsletterSubscribers: number;
+    totalViews: number;
+  };
+  articleStatusCounts: Partial<Record<ArticleStatus, number>>;
+  views: { today: number; last7Days: number; last30Days: number };
+  topArticles: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    viewCount: number;
+    publishedAt: string | null;
+    category?: { name: string; slug: string } | null;
+    author?: { name: string; username: string } | null;
+  }>;
+  topCategories: Array<{ id: string; name: string; slug: string; articleCount: number; views: number }>;
+  topAuthors: Array<{ id: string; name: string; username: string; articleCount: number; views: number }>;
+  recentAudit: Array<{
+    id: string;
+    action: string;
+    entityType: string;
+    entityId: string | null;
+    createdAt: string;
+    user?: { name: string; username: string } | null;
+  }>;
 }
 
 export class ApiError extends Error {
@@ -593,4 +692,115 @@ export function initials(name: string): string {
 
 export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Browser upload with progress reporting (XHR) and CSRF retry. */
+export async function uploadMediaWithProgress(
+  file: File,
+  altText: string,
+  onProgress?: (percent: number) => void
+): Promise<MediaItem> {
+  if (typeof window === "undefined") throw new ApiError("Uploads are only available in the browser", 400);
+
+  const run = (csrfToken: string) =>
+    new Promise<{ status: number; payload: ApiEnvelope<MediaItem> | null }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${apiBase()}/media/upload`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("Accept", "application/json");
+      xhr.setRequestHeader("X-CSRF-Token", csrfToken);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError("Network error while uploading. Check your connection and try again.", 0, "NETWORK_ERROR"));
+      xhr.onabort = () => reject(new ApiError("Upload cancelled", 0, "UPLOAD_CANCELLED"));
+      xhr.onload = () => {
+        let payload: ApiEnvelope<MediaItem> | null = null;
+        try {
+          payload = JSON.parse(xhr.responseText) as ApiEnvelope<MediaItem>;
+        } catch {
+          payload = null;
+        }
+        resolve({ status: xhr.status, payload });
+      };
+      const form = new FormData();
+      form.append("file", file);
+      if (altText.trim()) form.append("altText", altText.trim());
+      xhr.send(form);
+    });
+
+  let token = await ensureCsrfToken();
+  let result = await run(token);
+  if (result.status === 403 && result.payload?.error?.code === "CSRF_FAILED") {
+    csrfTokenCache = null;
+    token = await ensureCsrfToken(true);
+    result = await run(token);
+  }
+  if (result.status < 200 || result.status >= 300 || !result.payload?.success) {
+    throw new ApiError(
+      result.payload?.error?.message || `Upload failed (${result.status})`,
+      result.status,
+      result.payload?.error?.code,
+      result.payload?.error?.details
+    );
+  }
+  onProgress?.(100);
+  return result.payload.data;
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (!bytes || bytes < 1) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / 1024 ** index;
+  return `${value.toFixed(index === 0 ? 0 : value >= 10 ? 0 : 1)} ${units[index]}`;
+}
+
+export function formatNumber(value: number | null | undefined): string {
+  return new Intl.NumberFormat("en-US").format(value ?? 0);
+}
+
+export function slugifyClient(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120);
+}
+
+export function errorMessage(error: unknown, fallback = "Something went wrong. Please try again."): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
+
+/** Extract field-level validation messages from a 422 response. */
+export function validationErrors(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError)) return {};
+  const details = error.details;
+  const result: Record<string, string> = {};
+  if (Array.isArray(details)) {
+    for (const entry of details) {
+      if (entry && typeof entry === "object") {
+        const path = (entry as { path?: unknown }).path;
+        const message = (entry as { message?: unknown }).message;
+        if (typeof path === "string" && typeof message === "string") {
+          const key = path.split(".")[0];
+          if (key && !result[key]) result[key] = message;
+        }
+      }
+    }
+  }
+  return result;
 }

@@ -102,7 +102,7 @@ export default function ListingView({
             <section className="featured-article" aria-label="Featured article">
               <Link className="featured-article__media" href={`/${featuredArticle.slug}`}>
                 <Image
-                  src={featuredArticle.imageUrl || "/file.svg"}
+                  src={featuredArticle.imageUrl || featuredArticle.coverImage?.url || "/file.svg"}
                   alt={featuredArticle.imageAlt || featuredArticle.title}
                   width={960}
                   height={540}
