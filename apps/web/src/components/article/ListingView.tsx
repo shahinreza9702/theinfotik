@@ -64,7 +64,7 @@ export default function ListingView({
 
       <div className="listing-toolbar">
         <span className="listing-toolbar__count">
-          {articles.length + (page - 1) * 12 > 0 && totalPages > 1
+          {totalPages > 1
             ? `Page ${page} of ${totalPages}`
             : `${articles.length} article${articles.length === 1 ? "" : "s"}`}
         </span>

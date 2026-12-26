@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch, ApiError, Comment, Comment as CommentType, formatDateTime, getMe, initials, User } from "@/lib/api";
 
@@ -10,6 +11,7 @@ interface CommentSectionProps {
 }
 
 export default function CommentSection({ articleId, initialComments }: CommentSectionProps) {
+  const pathname = usePathname();
   const [comments, setComments] = useState<Comment[]>(initialComments);
   const [user, setUser] = useState<User | null>(null);
   const [checkedAuth, setCheckedAuth] = useState(false);
@@ -130,7 +132,7 @@ export default function CommentSection({ articleId, initialComments }: CommentSe
           </form>
         ) : (
           <p className="comments__empty">
-            <Link href={`/login?next=${encodeURIComponent("/")}`} className="link">
+            <Link href={`/login?next=${encodeURIComponent(pathname ?? "/")}`} className="link">
               Log in
             </Link>{" "}
             or{" "}

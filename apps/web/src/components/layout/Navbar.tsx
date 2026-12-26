@@ -1,10 +1,10 @@
 import React from "react";
 import { fetchCategories } from "@/lib/api";
-import MobileMenu from "@/components/layout/MobileMenu";
+import MainNav from "@/components/layout/MainNav";
 
 const Navbar = async () => {
   const categories = await fetchCategories();
-  return <MobileMenu categories={categories} />;
+  return <MainNav categories={categories} />;
 };
 
 export default Navbar;

@@ -68,7 +68,7 @@ async function TagContent({
       basePath={`/tag/${tag.slug}`}
       articles={articles}
       page={meta?.page ?? page}
-      totalPages={meta?.totalPages ?? 2}
+      totalPages={meta?.totalPages ?? 1}
       sort={sort}
       featured
       emptyMessage="No published articles with this tag yet."

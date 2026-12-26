@@ -15,12 +15,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   title: {
     default: "TheInfotik — Latest News & Updates",
     template: "%s | TheInfotik",
   },
   description:
-    "TheInfotik-এ পড়ুন সর্বশেষ খবর, প্রযুক্তি, রাজনীতি, খেলাধুলা ও বিশ্বের গুরুত্বপূর্ণ আপডেট।",
+    "Read the latest news, breaking stories, technology, business, sports, and more on TheInfotik.",
 };
 
 export default function RootLayout({
@@ -28,7 +29,7 @@ export default function RootLayout({
 }: LayoutProps<"/">) {
   return (
     <html
-      lang="bn"
+      lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
