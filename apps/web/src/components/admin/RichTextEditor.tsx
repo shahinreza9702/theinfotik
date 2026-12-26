@@ -29,11 +29,14 @@ interface RichTextEditorProps {
   placeholder?: string;
   disabled?: boolean;
   error?: boolean;
+  /** Parent-controlled id of the currently selected editor image. */
+  selectedImageId?: string | null;
+  /** Called when an image is clicked, inserted, or the selection is cleared. */
+  onSelectImage?: (mediaId: string | null) => void;
   "aria-label"?: string;
-  coverImageId?: string | null;
-  onCoverImageChange?: (id: string | null) => void;
-  onImageSelect?: (image: { id: string; src: string; alt: string; caption: string }) => void;
 }
+
+const SELECTED_ATTR = "data-editor-selected";
 
 function stripTags(html: string): string {
   return html
@@ -44,38 +47,65 @@ function stripTags(html: string): string {
     .trim();
 }
 
+/** Serialize editor DOM without the transient selection marker. */
+function getCleanHtml(editor: HTMLDivElement): string {
+  const clone = editor.cloneNode(true) as HTMLDivElement;
+  clone.querySelectorAll(`img[${SELECTED_ATTR}]`).forEach((node) => {
+    node.removeAttribute(SELECTED_ATTR);
+  });
+  return clone.innerHTML;
+}
+
+/** Mark exactly one image as selected so only it shows the outline. */
+function applySelection(editor: HTMLDivElement, selectedImageId: string | null) {
+  let matched = false;
+  editor.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
+    const isTarget =
+      Boolean(selectedImageId) &&
+      !matched &&
+      image.getAttribute("data-media-id") === selectedImageId;
+    if (isTarget) {
+      image.setAttribute(SELECTED_ATTR, "true");
+      matched = true;
+    } else {
+      image.removeAttribute(SELECTED_ATTR);
+    }
+  });
+}
+
+function isTypingInEditor(editor: HTMLDivElement): boolean {
+  return document.activeElement === editor;
+}
+
 export function RichTextEditor({
   value,
   onChange,
   placeholder = "Write the article content…",
   disabled = false,
   error = false,
+  selectedImageId = null,
+  onSelectImage,
   "aria-label": ariaLabel = "Article content",
-  coverImageId,
-  onCoverImageChange,
-  onImageSelect,
 }: RichTextEditorProps) {
   const editorRef = React.useRef<HTMLDivElement>(null);
   const savedRangeRef = React.useRef<Range | null>(null);
   const [pickerOpen, setPickerOpen] = React.useState(false);
-  const [selectedImage, setSelectedImage] = React.useState<HTMLImageElement | null>(null);
 
+  // Keep the contentEditable DOM in sync with the parent value, but never
+  // overwrite it while the user is typing inside the editor.
   React.useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
-    if (document.activeElement !== editor && editor.innerHTML !== value) {
+    if (!isTypingInEditor(editor) && getCleanHtml(editor) !== value) {
       editor.innerHTML = value || "";
     }
-  }, [value]);
-
-  React.useEffect(() => {
-    if (!editorRef.current) return;
-    editorRef.current.querySelectorAll("img[data-editor-selected]").forEach((node) => node.removeAttribute("data-editor-selected"));
-    selectedImage?.setAttribute("data-editor-selected", "true");
-  }, [selectedImage]);
+    applySelection(editor, selectedImageId);
+  }, [value, selectedImageId]);
 
   function emit() {
-    onChange(editorRef.current?.innerHTML ?? "");
+    const editor = editorRef.current;
+    if (!editor) return;
+    onChange(getCleanHtml(editor));
   }
 
   function runCommand(command: string, arg?: string) {
@@ -128,44 +158,43 @@ export function RichTextEditor({
     setPickerOpen(false);
     const editor = editorRef.current;
     if (!editor) return;
-    editor.focus();
 
     const figure = document.createElement("figure");
-    const img = document.createElement("img");
-    img.src = media.url;
-    img.alt = media.altText || media.fileName || "Article image";
-    img.dataset.mediaId = media.id;
-    img.loading = "lazy";
-    figure.appendChild(img);
+    const image = document.createElement("img");
+    image.src = media.url;
+    image.alt = media.altText || media.fileName || "Article image";
+    image.dataset.mediaId = media.id;
+    image.loading = "lazy";
+    figure.appendChild(image);
 
-    const selection = window.getSelection();
     const range = savedRangeRef.current;
-    if (selection && range) {
-      selection.removeAllRanges();
-      selection.addRange(range);
-      range.deleteContents();
-      range.insertNode(figure);
-      const after = document.createRange();
-      after.setStartAfter(figure);
-      after.collapse(true);
-      selection.removeAllRanges();
-      selection.addRange(after);
-    } else {
-      editor.appendChild(figure);
+    let inserted = false;
+    if (range && editor.contains(range.commonAncestorContainer)) {
+      let block: Node | null = range.startContainer;
+      while (block && block.parentNode !== editor) block = block.parentNode;
+      if (block && block.parentNode === editor && block instanceof HTMLElement && block.tagName !== "FIGURE") {
+        block.after(figure);
+        inserted = true;
+      }
     }
+    if (!inserted) editor.appendChild(figure);
+
     const paragraph = document.createElement("p");
     paragraph.appendChild(document.createElement("br"));
     figure.after(paragraph);
-    const caret = document.createRange();
-    caret.setStart(paragraph, 0);
-    caret.collapse(true);
+
+    savedRangeRef.current = null;
+    editor.focus();
+    const selection = window.getSelection();
     if (selection) {
+      const caret = document.createRange();
+      caret.setStart(paragraph, 0);
+      caret.collapse(true);
       selection.removeAllRanges();
       selection.addRange(caret);
     }
-    savedRangeRef.current = null;
-    setSelectedImage(img);
-    onImageSelect?.({ id: media.id, src: img.src, alt: img.alt, caption: "" });
+
+    onSelectImage?.(media.id);
     emit();
   }
 
@@ -191,11 +220,28 @@ export function RichTextEditor({
     emit();
   }
 
+  function handleEditorClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (disabled) return;
+    const target = event.target as HTMLElement;
+    const editor = editorRef.current;
+    if (!editor) return;
+    const image = target.closest("img") as HTMLImageElement | null;
+    if (image && editor.contains(image)) {
+      const mediaId = image.dataset.mediaId ?? "";
+      if (mediaId) {
+        onSelectImage?.(mediaId);
+      } else {
+        toast.error("This image is not linked to the media library. Remove it and insert it again.");
+      }
+      return;
+    }
+    onSelectImage?.(null);
+  }
+
   const plainLength = stripTags(value).length;
 
   return (
     <>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
       <div
         className={cn(
           "overflow-hidden rounded-xl border border-input bg-card shadow-sm transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
@@ -204,7 +250,7 @@ export function RichTextEditor({
         )}
       >
         <div
-          className="sticky top-0 z-30 flex flex-wrap items-center gap-0.5 border-b border-border bg-card/95 p-1.5 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80"
+          className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/30 p-1.5"
           role="toolbar"
           aria-label="Formatting toolbar"
         >
@@ -380,26 +426,24 @@ export function RichTextEditor({
           onInput={handleInput}
           onBlur={handleBlur}
           onPaste={handlePaste}
-          onClick={(event) => {
-            const image = (event.target as HTMLElement).closest("img") as HTMLImageElement | null;
-            if (image && editorRef.current?.contains(image)) {
-              setSelectedImage(image);
-              onImageSelect?.({ id: image.dataset.mediaId ?? "", src: image.src, alt: image.alt, caption: image.parentElement?.querySelector("figcaption")?.textContent ?? "" });
-            }
-          }}
+          onClick={handleEditorClick}
           onMouseDown={(event) => {
             const image = (event.target as HTMLElement).closest("img");
             if (image) event.preventDefault();
           }}
-          className="admin-editor admin-prose max-h-[560px] min-h-[380px] max-w-none overflow-y-auto px-4 py-4 text-sm focus:outline-none sm:px-5 sm:py-5"
+          onDragStart={(event) => {
+            if ((event.target as HTMLElement).closest("img")) event.preventDefault();
+          }}
+          className="admin-editor admin-prose admin-scrollbar max-h-[600px] min-h-[380px] max-w-none overflow-y-auto px-4 py-4 text-sm focus:outline-none sm:px-5 sm:py-5"
         />
 
-        <div className="flex items-center justify-between gap-3 border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground">
-          <span>{plainLength.toLocaleString()} characters</span>
-          <span>~{readingTime(value)} min read</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground">
+          <span>{plainLength.toLocaleString()} characters · ~{readingTime(value)} min read</span>
+          <span className="inline-flex items-center gap-1.5">
+            <ImagePlus className="h-3.5 w-3.5" />
+            Click an image to edit its alt text, caption and cover status
+          </span>
         </div>
-      </div>
-
       </div>
 
       <MediaPickerModal

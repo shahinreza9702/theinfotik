@@ -11,7 +11,7 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   ],
   allowedAttributes: {
     a: ["href", "name", "target", "rel", "title"],
-    img: ["src", "alt", "title", "width", "height", "loading"],
+    img: ["src", "alt", "title", "width", "height", "loading", "data-media-id"],
     iframe: ["src", "width", "height", "allowfullscreen", "title", "loading", "frameborder"],
     "*": ["class", "id", "dir", "lang"],
     th: ["colspan", "rowspan"],

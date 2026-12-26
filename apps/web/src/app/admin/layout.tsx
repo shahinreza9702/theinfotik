@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import AdminShell from "@/components/admin/AdminShell";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: {
     default: "Admin",

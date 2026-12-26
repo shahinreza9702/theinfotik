@@ -208,6 +208,7 @@ export function TagSelector({
             className="min-w-[130px] flex-1 border-0 bg-transparent px-1 py-0.5 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
             aria-label="Add tags"
             aria-expanded={open}
+            aria-controls="tag-selector-listbox"
             role="combobox"
             aria-autocomplete="list"
           />
@@ -221,7 +222,12 @@ export function TagSelector({
       </div>
 
       {open && !disabled ? (
-        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl admin-scrollbar">
+        <div
+          id="tag-selector-listbox"
+          role="listbox"
+          aria-label="Tag suggestions"
+          className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl admin-scrollbar"
+        >
           {loading ? (
             <div className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -1,190 +1,289 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { apiFetch, ApiError, ArticleListItem, formatDateTime, User } from "@/lib/api";
+import {
+  Activity,
+  ArrowRight,
+  BarChart3,
+  Eye,
+  FileText,
+  Image as ImageIcon,
+  MessageSquare,
+  Newspaper,
+  PenSquare,
+  RefreshCw,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { useAdminUser } from "@/components/admin/admin-context";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { EmptyState, ErrorState } from "@/components/admin/States";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  apiFetch,
+  type AnalyticsOverview,
+  errorMessage,
+  formatDateTime,
+  formatNumber,
+  timeAgo,
+} from "@/lib/api";
+import {
+  ARTICLE_STATUS_LABELS,
+  ARTICLE_STATUS_ORDER,
+  humanizeAction,
+  isWriterRole,
+} from "@/lib/admin";
+import { cn } from "@/lib/utils";
 
-interface Overview {
-  totals: {
-    articles: number;
-    publishedArticles: number;
-    users: number;
-    media: number;
-    pendingComments: number;
-    newsletterSubscribers: number;
-    totalViews: number;
-  };
-  articleStatusCounts: Record<string, number>;
-  views: { today: number; last7Days: number; last30Days: number };
-  topArticles: {
-    id: string;
-    title: string;
-    slug: string;
-    viewCount: number;
-    publishedAt: string | null;
-    category: { name: string; slug: string };
-    author: { name: string; username: string };
-  }[];
-  topCategories: { id: string; name: string; slug: string; articleCount: number; views: number }[];
-  topAuthors: { id: string; name: string; username: string; articleCount: number; views: number }[];
-  recentAudit: {
-    id: string;
-    action: string;
-    entityType: string;
-    entityId: string | null;
-    createdAt: string;
-    user: { name: string; username: string } | null;
-  }[];
+function StatCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accent: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{value}</p>
+          <p className="mt-1.5 truncate text-xs text-muted-foreground">{hint}</p>
+        </div>
+        <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl", accent)}>
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export default function AdminDashboardPage() {
-  const [data, setData] = useState<Overview | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const user = useAdminUser();
+  const [data, setData] = React.useState<AnalyticsOverview | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState("");
+  const [reloadKey, setReloadKey] = React.useState(0);
 
-  useEffect(() => {
+  React.useEffect(() => {
     let active = true;
-    apiFetch<Overview>("/analytics/overview")
+    apiFetch<AnalyticsOverview>("/analytics/overview")
       .then((payload) => {
-        if (active) setData(payload.data);
+        if (!active) return;
+        setData(payload.data);
+        setError("");
+        setLoading(false);
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiError ? err.message : "Could not load analytics");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (!active) return;
+        setError(errorMessage(err, "Could not load the newsroom overview."));
+        setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
-  if (loading) return <div className="space-y-6"><div className="h-10 w-56 animate-pulse rounded-xl bg-muted" /><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-muted" />)}</div></div>;
-  if (error || !data) {
+  function retry() {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
+  }
+
+  const canWrite = isWriterRole(user.role);
+  const isModerator = user.role === "MODERATOR";
+
+  const header = (
+    <PageHeader
+      title={`Welcome back, ${user.name.split(" ")[0]}`}
+      description={
+        isModerator
+          ? "Moderation queue and community activity across TheInfoTik."
+          : "Newsroom performance, publishing pipeline and audience activity."
+      }
+      actions={
+        canWrite ? (
+          <Button asChild>
+            <Link href="/admin/articles/new">
+              <PenSquare className="h-4 w-4" />
+              New article
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+
+  if (loading) {
     return (
-      <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6">
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-        <p className="mt-2 text-sm text-destructive">{error || "Analytics unavailable."}</p>
+      <div>
+        {header}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Skeleton key={index} className="h-[118px] rounded-2xl" />
+          ))}
+        </div>
+        <div className="mt-6 grid gap-6 xl:grid-cols-2">
+          <Skeleton className="h-72 rounded-2xl" />
+          <Skeleton className="h-72 rounded-2xl" />
+        </div>
+        <Skeleton className="mt-6 h-80 rounded-2xl" />
       </div>
     );
   }
 
-  const { totals, views, articleStatusCounts } = data;
+  if (error || !data) {
+    return (
+      <div>
+        {header}
+        <ErrorState
+          title="Overview unavailable"
+          message={error || "Analytics data could not be loaded."}
+          onRetry={retry}
+        />
+      </div>
+    );
+  }
+
+  const { totals, views, articleStatusCounts, topArticles, topCategories, topAuthors, recentAudit } =
+    data;
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Newsroom performance, publishing pipeline and audience activity.</p>
-        </div>
-        <Link className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90" href="/admin/articles/new">+ New Article</Link>
-      </header>
+    <div>
+      {header}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <span>Published articles</span>
-          <strong>{totals.publishedArticles}</strong>
-          <small>{totals.articles} total articles</small>
-        </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <span>Total views</span>
-          <strong>{totals.totalViews.toLocaleString()}</strong>
-          <small>{views.today.toLocaleString()} today</small>
-        </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <span>Views this week</span>
-          <strong>{views.last7Days.toLocaleString()}</strong>
-          <small>{views.last30Days.toLocaleString()} in 30 days</small>
-        </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <span>Pending comments</span>
-          <strong>{totals.pendingComments}</strong>
-          <small>Awaiting moderation</small>
-        </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <span>Registered users</span>
-          <strong>{totals.users}</strong>
-          <small>{totals.newsletterSubscribers} newsletter subscribers</small>
-        </div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm">
-          <span>Media uploads</span>
-          <strong>{totals.media}</strong>
-          <small>Images in library</small>
-        </div>
+        <StatCard
+          label="Published articles"
+          value={formatNumber(totals.publishedArticles)}
+          hint={`${formatNumber(totals.articles)} articles in total`}
+          icon={Newspaper}
+          accent="bg-primary/10 text-primary"
+        />
+        <StatCard
+          label="Total views"
+          value={formatNumber(totals.totalViews)}
+          hint={`${formatNumber(views.today)} views today`}
+          icon={Eye}
+          accent="bg-sky-500/10 text-sky-600 dark:text-sky-400"
+        />
+        <StatCard
+          label="Views this week"
+          value={formatNumber(views.last7Days)}
+          hint={`${formatNumber(views.last30Days)} in the last 30 days`}
+          icon={TrendingUp}
+          accent="bg-violet-500/10 text-violet-600 dark:text-violet-400"
+        />
+        <StatCard
+          label="Pending comments"
+          value={formatNumber(totals.pendingComments)}
+          hint="Awaiting moderation"
+          icon={MessageSquare}
+          accent="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+        />
+        <StatCard
+          label="Registered users"
+          value={formatNumber(totals.users)}
+          hint={`${formatNumber(totals.newsletterSubscribers)} newsletter subscribers`}
+          icon={Users}
+          accent="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+        />
+        <StatCard
+          label="Media uploads"
+          value={formatNumber(totals.media)}
+          hint="Images in the media library"
+          icon={ImageIcon}
+          accent="bg-rose-500/10 text-rose-600 dark:text-rose-400"
+        />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <section className="rounded-2xl border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Article pipeline</h2>
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Publishing pipeline</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Stories at every stage of the editorial workflow.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/admin/articles">
+                All articles
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </div>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {["DRAFT", "PENDING_REVIEW", "APPROVED", "PUBLISHED", "REJECTED", "ARCHIVED"].map((status) => (
+            {ARTICLE_STATUS_ORDER.map((status) => (
               <Link
                 key={status}
                 href={`/admin/articles?status=${status}`}
-                className="rounded-xl border bg-background p-4 transition hover:border-primary hover:bg-primary/5"
+                className="group rounded-xl border border-border bg-background p-4 transition-all hover:border-primary/40 hover:bg-primary/5 hover:shadow-sm"
               >
-                <span className="block text-xs font-medium uppercase text-muted-foreground">{status.replace("_", " ")}</span>
-                <strong className="mt-2 block text-2xl">{articleStatusCounts[status] ?? 0}</strong>
+                <span className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {ARTICLE_STATUS_LABELS[status]}
+                  <ArrowRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                </span>
+                <strong className="mt-1.5 block text-2xl font-bold text-foreground">
+                  {formatNumber(articleStatusCounts[status] ?? 0)}
+                </strong>
               </Link>
             ))}
           </div>
         </section>
 
-        <section className="rounded-2xl border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Top categories</h2>
-          {data.topCategories.length === 0 ? (
-            <p className="muted">No category data yet.</p>
-          ) : (
-            <ul className="mt-4 divide-y">
-              {data.topCategories.map((category) => (
-                <li key={category.id} className="flex items-center justify-between gap-4 py-3 text-sm">
-                  <span>{category.name}</span>
-                  <span className="muted">{category.articleCount} articles · {category.views.toLocaleString()} views</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <section className="rounded-2xl border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Most read articles</h2>
-          {data.topArticles.length === 0 ? (
-            <p className="muted">No published articles yet.</p>
-          ) : (
-            <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm">
-                <thead>
-                  <tr><th>Article</th><th>Category</th><th>Views</th></tr>
-                </thead>
-                <tbody>
-                  {data.topArticles.map((article) => (
-                    <tr key={article.id}>
-                      <td>
-                        <Link href={`/${article.slug}`} target="_blank">{article.title}</Link>
-                        <div className="muted">{article.author.name}</div>
-                      </td>
-                      <td>{article.category.name}</td>
-                      <td>{article.viewCount.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Top categories</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Sections ranked by published stories and total reads.
+              </p>
             </div>
-          )}
-        </section>
-
-        <section className="rounded-2xl border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-semibold">Top authors</h2>
-          {data.topAuthors.length === 0 ? (
-            <p className="muted">No author data yet.</p>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
+              <BarChart3 className="h-4 w-4" />
+            </span>
+          </div>
+          {topCategories.length === 0 ? (
+            <EmptyState
+              className="mt-4 border-0 bg-muted/20 py-8"
+              icon={BarChart3}
+              title="No category data yet"
+              description="Once articles are published, category performance will appear here."
+            />
           ) : (
-            <ul className="mt-4 divide-y">
-              {data.topAuthors.map((author) => (
-                <li key={author.id} className="flex items-center justify-between gap-4 py-3 text-sm">
-                  <Link href={`/author/${author.username}`} target="_blank">{author.name}</Link>
-                  <span className="muted">{author.articleCount} articles · {author.views.toLocaleString()} views</span>
+            <ul className="mt-4 divide-y divide-border">
+              {topCategories.map((category, index) => (
+                <li key={category.id} className="flex items-center gap-3 py-3 text-sm">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-muted text-[11px] font-bold text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                    {category.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {formatNumber(category.articleCount)} articles
+                  </span>
+                  <Badge variant="outline" className="shrink-0 tabular-nums">
+                    {formatNumber(category.views)} views
+                  </Badge>
                 </li>
               ))}
             </ul>
@@ -192,28 +291,174 @@ export default function AdminDashboardPage() {
         </section>
       </div>
 
-      {data.recentAudit.length > 0 && (
-        <section className="rounded-2xl border bg-card p-6 shadow-sm">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-semibold">Recent admin activity</h2>
-            <Link href="/admin/audit-logs" className="admin-link">All audit logs →</Link>
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between gap-3 p-5 sm:p-6">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Most read articles</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Published stories with the most views.</p>
+            </div>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <FileText className="h-4 w-4" />
+            </span>
           </div>
-          <ul className="mt-4 divide-y">
-            {data.recentAudit.map((entry) => (
-              <li key={entry.id} className="flex flex-col justify-between gap-1 py-3 text-sm sm:flex-row">
-                <span>
-                  <strong>{entry.user?.name ?? "System"}</strong> · {entry.action.replace(/_/g, " ").toLowerCase()}{" "}
-                  <span className="muted">{entry.entityType}</span>
+          {topArticles.length === 0 ? (
+            <div className="px-5 pb-6 sm:px-6">
+              <EmptyState
+                icon={FileText}
+                title="No published articles yet"
+                description="Publish your first story to start tracking readership."
+                action={
+                  canWrite ? (
+                    <Button asChild size="sm">
+                      <Link href="/admin/articles/new">Create article</Link>
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-5 sm:pl-6">Article</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead className="pr-5 text-right sm:pr-6">Views</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {topArticles.map((article) => (
+                  <TableRow key={article.id}>
+                    <TableCell className="max-w-[360px] pl-5 sm:pl-6">
+                      <Link
+                        href={`/admin/articles/${article.id}/edit`}
+                        className="line-clamp-2 font-medium text-foreground transition-colors hover:text-primary"
+                      >
+                        {article.title}
+                      </Link>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {article.author?.name ?? "Unknown author"}
+                        {article.publishedAt ? ` · ${timeAgo(article.publishedAt)}` : ""}
+                      </p>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{article.category?.name ?? "Uncategorized"}</Badge>
+                    </TableCell>
+                    <TableCell className="pr-5 text-right font-semibold tabular-nums sm:pr-6">
+                      {formatNumber(article.viewCount)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Top authors</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Contributors ranked by readership.</p>
+            </div>
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Users className="h-4 w-4" />
+            </span>
+          </div>
+          {topAuthors.length === 0 ? (
+            <EmptyState
+              className="mt-4 border-0 bg-muted/20 py-8"
+              icon={Users}
+              title="No author data yet"
+              description="Author performance appears after stories are published."
+            />
+          ) : (
+            <ol className="mt-4 space-y-3">
+              {topAuthors.map((author, index) => (
+                <li key={author.id} className="flex items-center gap-3 rounded-xl border border-border bg-background p-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold text-white">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/author/${author.username}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block truncate text-sm font-semibold text-foreground hover:text-primary"
+                    >
+                      {author.name}
+                    </Link>
+                    <p className="truncate text-xs text-muted-foreground">@{author.username}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-semibold tabular-nums text-foreground">
+                      {formatNumber(author.views)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {formatNumber(author.articleCount)} articles
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+
+      <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <Activity className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Recent admin activity</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Latest actions recorded in the audit trail.</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/admin/audit-logs">
+              View all logs
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        </div>
+        {recentAudit.length === 0 ? (
+          <div className="px-5 pb-6 sm:px-6">
+            <EmptyState
+              icon={Activity}
+              title="No admin activity yet"
+              description="Content, user and settings changes will be listed here."
+            />
+          </div>
+        ) : (
+          <ul className="divide-y divide-border border-t border-border">
+            {recentAudit.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex flex-col gap-1.5 px-5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6"
+              >
+                <p className="min-w-0 text-foreground">
+                  <span className="font-semibold">{entry.user?.name ?? "System"}</span>{" "}
+                  <span className="text-muted-foreground">{humanizeAction(entry.action).toLowerCase()}</span>{" "}
+                  <Badge variant="outline" className="align-middle">
+                    {entry.entityType}
+                  </Badge>
+                </p>
+                <span className="shrink-0 text-xs text-muted-foreground" title={formatDateTime(entry.createdAt)}>
+                  {timeAgo(entry.createdAt)}
                 </span>
-                <span className="muted">{formatDateTime(entry.createdAt)}</span>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+      </section>
+
+      <div className="mt-6 flex justify-end">
+        <Button variant="ghost" size="sm" onClick={retry} className="text-muted-foreground">
+          <RefreshCw className="h-3.5 w-3.5" />
+          Refresh data
+        </Button>
+      </div>
     </div>
   );
 }
-
-// Keep type import referenced for downstream maintenance tooling.
-export type { User, ArticleListItem };
