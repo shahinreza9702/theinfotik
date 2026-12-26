@@ -3,3 +3,10 @@ node_modules
 .env.local
 .env.example
 .env.test
+
+# Build output and caches (regenerable; not needed for local dev)
+apps/api/dist/
+.turbo/
+apps/web/.turbo/
+*.log
+apps/api/uploads/
