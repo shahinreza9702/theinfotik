@@ -5,7 +5,6 @@ import { AppError } from "../utils/errors";
 
 const CSRF_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const PUBLIC_LOGIN_PATH = "/auth/login";
 
 export const issueCsrfToken: RequestHandler = (req, res, next) => {
   let token = req.cookies?.[cookieNames.csrf];
@@ -26,10 +25,7 @@ export const issueCsrfToken: RequestHandler = (req, res, next) => {
  * value of the readable CSRF cookie in the `x-csrf-token` header.
  */
 export const verifyCsrfToken: RequestHandler = (req, _res, next) => {
-  // Login creates the session and may be the first cross-origin request, so
-  // it cannot depend on a previously established CSRF cookie. All other
-  // state-changing requests remain protected by the double-submit token.
-  if (!UNSAFE_METHODS.has(req.method) || (req.method === "POST" && req.path === PUBLIC_LOGIN_PATH)) {
+  if (!UNSAFE_METHODS.has(req.method)) {
     next();
     return;
   }
