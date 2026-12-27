@@ -202,28 +202,21 @@ router.post(
     const altText = typeof req.body?.altText === "string" ? plainText(req.body.altText).slice(0, 250) : "";
     const localDimensions = readDimensions(file.buffer, file.mimetype);
 
+    if (!env.IMGBB_API_KEY) {
+      throw new AppError(503, "ImgBB image storage is not configured", "MEDIA_STORAGE_NOT_CONFIGURED");
+    }
+
     let url: string;
     let publicId: string;
     let width = localDimensions.width;
     let height = localDimensions.height;
     let localFilePath: string | null = null;
 
-    if (env.IMGBB_API_KEY) {
-      const uploaded = await uploadToImgbb(file.buffer, fileName, env.IMGBB_API_KEY);
-      url = uploaded.url;
-      publicId = uploaded.publicId;
-      width = width ?? uploaded.width;
-      height = height ?? uploaded.height;
-    } else {
-      if (process.env.VERCEL === "1") {
-        throw new AppError(503, "Remote image storage is not configured on Vercel", "MEDIA_STORAGE_NOT_CONFIGURED");
-      }
-      const storedName = `${crypto.randomUUID()}.${originalExt === "jpeg" ? "jpg" : originalExt}`;
-      localFilePath = path.join(uploadDir, storedName);
-      await fs.promises.writeFile(localFilePath, file.buffer, { flag: "wx" });
-      url = `${env.API_PUBLIC_URL.replace(/\/$/, "")}/uploads/${storedName}`;
-      publicId = storedName;
-    }
+    const uploaded = await uploadToImgbb(file.buffer, fileName, env.IMGBB_API_KEY);
+    url = uploaded.url;
+    publicId = uploaded.publicId;
+    width = width ?? uploaded.width;
+    height = height ?? uploaded.height;
 
     try {
       const media = await prisma.media.create({
