@@ -1,8 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
-import { getHomeData, readingTime, timeAgo } from "@/lib/api";
+import { getHomeData } from "@/lib/api";
 import HeroSection from "@/components/home/HeroSection";
-import NewsCard from "@/components/article/NewsCard";
+import FeaturedStories from "@/components/home/FeaturedStories";
+import HomeSpotlight from "@/components/home/HomeSpotlight";
+import CategorySection from "@/components/home/CategorySection";
+import LatestVideos from "@/components/home/LatestVideos";
 import NewsletterForm from "@/components/home/NewsletterForm";
 
 function AdSlot({ label = "Advertisement" }: { label?: string }) {
@@ -27,8 +29,10 @@ export default async function HomeContent() {
     );
   }
 
-  const { breaking, hero, latest, mostRead, trending, sections, settings } = data;
-  const latestStories = latest.slice(0, 6);
+  const { breaking, hero, latest, featured, magazine, trending, sections, settings } = data;
+  const hasSpotlightContent =
+    latest.length > 0 || magazine.length > 0 || trending.length > 0;
+  const hasSections = sections.length > 0;
 
   return (
     <>
@@ -47,98 +51,23 @@ export default async function HomeContent() {
 
       <HeroSection articles={hero} />
 
-      <AdSlot />
+      <FeaturedStories articles={featured} />
 
-      <div className="home-layout">
-        <div className="home-main">
-          <section className="home-section" aria-labelledby="latest-title">
-            <div className="section-head">
-              <h2 id="latest-title" className="section-head__title">
-                Latest News
-              </h2>
-              <Link className="section-head__link" href="/latest">
-                View all →
-              </Link>
-            </div>
-            <div className="news-grid">
-              {latestStories.map((article, index) => (
-                <NewsCard key={article.id} article={article} priority={index < 2} />
-              ))}
-            </div>
-          </section>
+      {hasSpotlightContent && (
+        <HomeSpotlight latest={latest} magazine={magazine} trending={trending} />
+      )}
 
-          {sections.map(({ category, articles }) => (
-            <section className="home-section" key={category.id} aria-labelledby={`section-${category.id}`}>
-              <div className="section-head">
-                <h2 id={`section-${category.id}`} className="section-head__title">
-                  {category.name}
-                </h2>
-                <Link className="section-head__link" href={`/${category.slug}`}>
-                  More in {category.name} →
-                </Link>
-              </div>
-              <div className="news-grid">
-                {articles.map((article) => (
-                  <NewsCard key={article.id} article={article} />
-                ))}
-              </div>
-            </section>
+      {hasSections && (
+        <div className="category-sections">
+          {sections.map((section) => (
+            <CategorySection key={section.id} section={section} />
           ))}
         </div>
+      )}
 
-        <aside className="sidebar" aria-label="Sidebar">
-          <section className="widget" aria-labelledby="most-read-title">
-            <h2 id="most-read-title" className="widget__title">
-              Most Read
-            </h2>
-            <ol className="ranked-list">
-              {mostRead.map((article, index) => (
-                <li key={article.id} className="ranked-list__item">
-                  <span className="ranked-list__number">{index + 1}</span>
-                  <div className="ranked-list__content">
-                    <Link className="ranked-list__title" href={`/${article.slug}`}>
-                      {article.title}
-                    </Link>
-                    <span className="ranked-list__meta">
-                      {article.category.name} · {article.viewCount.toLocaleString()} views
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+      <LatestVideos />
 
-          <AdSlot label="Sponsored" />
-
-          <section className="widget" aria-labelledby="trending-title">
-            <h2 id="trending-title" className="widget__title">
-              Trending Now
-            </h2>
-            <ul className="trending-list">
-              {trending.map((article) => (
-                <li key={article.id} className="trending-list__item">
-                  <Link className="trending-list__link" href={`/${article.slug}`}>
-                    <Image
-                      className="trending-list__image"
-                      src={article.imageUrl || article.coverImage?.url || "/file.svg"}
-                      alt={article.imageAlt || article.title}
-                      width={96}
-                      height={72}
-                      sizes="96px"
-                    />
-                    <span className="trending-list__text">
-                      <span className="trending-list__title">{article.title}</span>
-                      <span className="trending-list__meta">
-                        {timeAgo(article.publishedAt)} · {readingTime(article.excerpt ?? undefined)} min read
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </aside>
-      </div>
+      <AdSlot />
 
       <NewsletterForm
         title={settings.newsletter_title || undefined}

@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { getArticles, siteUrl } from "@/lib/api";
+import { getArticles } from "@/lib/api";
+import {
+  SITE_KEYWORDS,
+  buildAlternates,
+  buildSocialMetadata,
+  normalizeKeywords,
+  siteUrl,
+  withSiteName,
+} from "@/lib/seo";
 import ListingView from "@/components/article/ListingView";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -14,14 +22,21 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   const q = first(sp.q)?.trim() || "";
   const title = q ? `Search: ${q}` : "Search";
   const description = q
-    ? `Search results for “${q}” on TheInfotik.`
-    : "Search news, technology, business, sports and more on TheInfotik.";
+    ? `Search results for "${q}" on The Infotik.`
+    : "Search news, technology, business, politics, sports and more on The Infotik.";
+  const canonical = `/search${q ? `?q=${encodeURIComponent(q)}` : ""}`;
   return {
     title,
     description,
-    alternates: { canonical: `${siteUrl()}/search${q ? `?q=${encodeURIComponent(q)}` : ""}` },
+    keywords: normalizeKeywords(q ? [q, ...SITE_KEYWORDS] : SITE_KEYWORDS),
+    alternates: buildAlternates(canonical),
     robots: { index: false, follow: true },
-    openGraph: { title, description, siteName: "TheInfotik" },
+    ...buildSocialMetadata({
+      title: withSiteName(title),
+      description,
+      url: `${siteUrl()}${canonical}`,
+      type: "website",
+    }),
   };
 }
 

@@ -78,6 +78,13 @@ const NAV: NavItem[] = [
     section: "Content",
   },
   {
+    href: "/admin/homepage-sections",
+    label: "Homepage sections",
+    icon: LayoutDashboard,
+    roles: ["SUPER_ADMIN", "ADMIN"],
+    section: "Content",
+  },
+  {
     href: "/admin/tags",
     label: "Tags",
     icon: Tags,
@@ -134,6 +141,7 @@ const ROUTE_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
   articles: "Articles",
   categories: "Categories",
+  "homepage-sections": "Homepage sections",
   tags: "Tags",
   media: "Media Library",
   comments: "Comments",

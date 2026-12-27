@@ -29,8 +29,12 @@ const Footer = () => {
                             <li><Link href="/">Home</Link></li>
                             <li><Link href="/latest/">Latest News</Link></li>
                             <li><Link href="/featured/">Featured Stories</Link></li>
+                            <li><Link href="/editorial-policy">Editorial Policy</Link></li>
+                            <li><Link href="/fact-checking-policy">Fact-Checking Policy</Link></li>
+                            <li><Link href="/corrections-policy">Corrections Policy</Link></li>
                             <li><Link href="/privacy/">Privacy Policy</Link></li>
                             <li><Link href="/terms/">Terms of Service</Link></li>
+                            <li><Link href="/rss.xml">RSS Feed</Link></li>
                         </ul>
                     </nav>
 

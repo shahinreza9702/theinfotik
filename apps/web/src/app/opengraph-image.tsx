@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "TheInfoTik - Latest News and Articles";
+export const alt = "The Infotik - Latest News, Analysis and Investigations";
 
 export const size = {
   width: 1200,
@@ -32,7 +32,7 @@ export default function OpenGraphImage() {
             color: "#38bdf8",
           }}
         >
-          TheInfoTik
+          The Infotik
         </div>
 
         <div
@@ -42,7 +42,7 @@ export default function OpenGraphImage() {
             color: "#e2e8f0",
           }}
         >
-          News, Stories & Insights
+          Latest News, Analysis &amp; Investigations
         </div>
       </div>
     ),

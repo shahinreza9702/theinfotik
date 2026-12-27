@@ -33,6 +33,8 @@ import {
   type ArticleDetail,
   type ArticleStatus,
   type Category,
+  type CoverImage,
+  type MediaItem,
   errorMessage,
   formatDateTime,
   slugifyClient,
@@ -88,6 +90,13 @@ const articleSchema = z.object({
     }, "Enter a valid http(s) URL or leave this blank."),
   tags: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string().optional() })),
   isFeatured: z.boolean(),
+  isHero: z.boolean(),
+  isMagazine: z.boolean(),
+  contentType: z.enum(["ARTICLE", "VIDEO"]),
+  videoUrl: z.string().trim().max(500).nullable().optional(),
+  videoProvider: z.string().trim().max(50).nullable().optional(),
+  videoDuration: z.number().int().nonnegative().nullable().optional(),
+  videoTranscript: z.string().trim().max(10_000).nullable().optional(),
 });
 
 type ArticleFormValues = z.infer<typeof articleSchema>;
@@ -160,6 +169,7 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
   const [statusBusy, setStatusBusy] = React.useState<ArticleStatus | null>(null);
   const [createStatus, setCreateStatus] = React.useState<ArticleStatus>("DRAFT");
   const [coverImageId, setCoverImageId] = React.useState<string | null>(null);
+  const [coverImage, setCoverImage] = React.useState<CoverImage | null>(null);
   const [selectedImageId, setSelectedImageId] = React.useState<string | null>(null);
   const [slugTouched, setSlugTouched] = React.useState(mode === "edit");
 
@@ -186,6 +196,13 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
       canonicalUrl: "",
       tags: [],
       isFeatured: false,
+      isHero: false,
+      isMagazine: false,
+      contentType: "ARTICLE",
+      videoUrl: "",
+      videoProvider: "",
+      videoDuration: null,
+      videoTranscript: "",
     },
   });
 
@@ -232,8 +249,16 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
             canonicalUrl: article.canonicalUrl ?? "",
             tags: article.tags.map((tag) => ({ id: tag.id, name: tag.name, slug: tag.slug })),
             isFeatured: Boolean(article.isFeatured),
+            isHero: Boolean(article.isHero),
+            isMagazine: Boolean(article.isMagazine),
+            contentType: article.contentType === "VIDEO" ? "VIDEO" : "ARTICLE",
+            videoUrl: article.videoUrl ?? "",
+            videoProvider: article.videoProvider ?? "",
+            videoDuration: article.videoDuration ?? null,
+            videoTranscript: article.videoTranscript ?? "",
           });
           setCoverImageId(article.coverImage?.id ?? null);
+          setCoverImage(article.coverImage ?? null);
           setArticleStatus(article.status);
           setArticleMeta({
             authorId: article.authorId,
@@ -259,8 +284,16 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           canonicalUrl: "",
           tags: [],
           isFeatured: false,
+          isHero: false,
+          isMagazine: false,
+          contentType: "ARTICLE",
+          videoUrl: "",
+          videoProvider: "",
+          videoDuration: null,
+          videoTranscript: "",
         });
         setCoverImageId(null);
+        setCoverImage(null);
         setSelectedImageId(null);
         setCreateStatus("DRAFT");
         setSlugTouched(false);
@@ -323,13 +356,47 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
   function handleCoverChange(checked: boolean) {
     if (!selectedImage) {
       setCoverImageId(null);
+      setCoverImage(null);
       return;
     }
     if (checked && !selectedImage.persisted) {
       toast.error("Only images uploaded to the media library can be used as the cover.");
       return;
     }
-    setCoverImageId(checked ? selectedImage.id : null);
+    if (!checked) {
+      setCoverImageId(null);
+      setCoverImage(null);
+      return;
+    }
+    setCoverImageId(selectedImage.id);
+    setCoverImage({
+      id: selectedImage.id,
+      url: selectedImage.src,
+      alt: selectedImage.alt,
+      altText: selectedImage.alt || null,
+      width: null,
+      height: null,
+    });
+  }
+
+  function handleCoverSelect(media: MediaItem) {
+    setCoverImageId(media.id);
+    setCoverImage({
+      id: media.id,
+      url: media.url,
+      alt: media.altText || media.fileName,
+      altText: media.altText ?? null,
+      width: media.width ?? null,
+      height: media.height ?? null,
+      fileName: media.fileName,
+      mimeType: media.mimeType,
+      size: media.size,
+    });
+  }
+
+  function handleCoverClear() {
+    setCoverImageId(null);
+    setCoverImage(null);
   }
 
   async function transitionStatus(next: ArticleStatus) {
@@ -377,6 +444,16 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           seoDescription: values.seoDescription || null,
           canonicalUrl: values.canonicalUrl || null,
           isFeatured: values.isFeatured,
+          isHero: values.isHero,
+          isMagazine: values.isMagazine,
+          contentType: values.contentType,
+          heroOrder: null,
+          featuredOrder: null,
+          magazineOrder: null,
+          videoUrl: values.contentType === "VIDEO" ? (values.videoUrl || null) : null,
+          videoProvider: values.contentType === "VIDEO" ? (values.videoProvider || null) : null,
+          videoDuration: values.contentType === "VIDEO" ? values.videoDuration : null,
+          videoTranscript: values.contentType === "VIDEO" ? (values.videoTranscript || null) : null,
         };
 
         if (mode === "create") {
@@ -418,8 +495,16 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           canonicalUrl: updated.canonicalUrl ?? "",
           tags: updated.tags.map((tag) => ({ id: tag.id, name: tag.name, slug: tag.slug })),
           isFeatured: Boolean(updated.isFeatured),
+          isHero: Boolean(updated.isHero),
+          isMagazine: Boolean(updated.isMagazine),
+          contentType: updated.contentType === "VIDEO" ? "VIDEO" : "ARTICLE",
+          videoUrl: updated.videoUrl ?? "",
+          videoProvider: updated.videoProvider ?? "",
+          videoDuration: updated.videoDuration ?? null,
+          videoTranscript: updated.videoTranscript ?? "",
         });
         setCoverImageId(updated.coverImage?.id ?? null);
+        setCoverImage(updated.coverImage ?? null);
         setArticleStatus(updated.status);
         setArticleMeta({
           authorId: updated.authorId,
@@ -623,6 +708,22 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
                 </Select>
                 <FieldError message={errors.categoryId?.message} />
               </div>
+
+              <div>
+                <Label htmlFor="contentType" className="mb-1.5 inline-block">
+                  Content type <span className="text-destructive">*</span>
+                </Label>
+                <Select
+                  id="contentType"
+                  {...register("contentType")}
+                >
+                  <option value="ARTICLE">Article</option>
+                  <option value="VIDEO">Video</option>
+                </Select>
+                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                  Articles use the rich-text editor. Videos use an external video URL (YouTube or Vimeo).
+                </p>
+              </div>
             </div>
           </FormSection>
 
@@ -700,7 +801,120 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
 
         <aside className="min-w-0 space-y-6">
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-foreground">Publishing</h2>
+            <h2 className="text-base font-semibold text-foreground">Editorial placement</h2>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Control where this story appears on the homepage. Each placement is independent — a story can be in
+              Hero, Featured and Magazine at the same time.
+            </p>
+            <div className="space-y-3">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                  {...register("isHero")}
+                />
+                <span className="min-w-0">
+                  <strong className="block text-sm font-medium text-foreground">Show in Hero</strong>
+                  <small className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+                    Display as a featured story in the top Hero section.
+                  </small>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                  {...register("isFeatured")}
+                />
+                <span className="min-w-0">
+                  <strong className="block text-sm font-medium text-foreground">Show in Featured Stories</strong>
+                  <small className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+                    Display in the Featured Stories section below Hero.
+                  </small>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                  {...register("isMagazine")}
+                />
+                <span className="min-w-0">
+                  <strong className="block text-sm font-medium text-foreground">Show in Magazine</strong>
+                  <small className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+                    Display in the &ldquo;From the Magazine&rdquo; carousel.
+                  </small>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          {getValues("contentType") === "VIDEO" && (
+            <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+              <h2 className="text-base font-semibold text-foreground">Video settings</h2>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Add a YouTube or Vimeo video URL. The thumbnail, duration and transcript are optional.
+              </p>
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="videoUrl" className="mb-1.5 inline-block">
+                    Video URL <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="videoUrl"
+                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
+                    aria-invalid={errors.videoUrl ? true : undefined}
+                    {...register("videoUrl")}
+                  />
+                  <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                    Only YouTube and Vimeo URLs are supported.
+                  </p>
+                  <FieldError message={errors.videoUrl?.message} />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <Label htmlFor="videoProvider" className="mb-1.5 inline-block">
+                      Provider
+                    </Label>
+                    <Select id="videoProvider" {...register("videoProvider")}>
+                      <option value="">Auto-detect</option>
+                      <option value="youtube">YouTube</option>
+                      <option value="vimeo">Vimeo</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="videoDuration" className="mb-1.5 inline-block">
+                      Duration (seconds)
+                    </Label>
+                    <Input
+                      id="videoDuration"
+                      type="number"
+                      min="1"
+                      placeholder="120"
+                      aria-invalid={errors.videoDuration ? true : undefined}
+                      {...register("videoDuration")}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="videoTranscript" className="mb-1.5 inline-block">
+                    Transcript
+                  </Label>
+                  <Textarea
+                    id="videoTranscript"
+                    rows={4}
+                    maxLength={10000}
+                    placeholder="Optional transcript or captions for accessibility and SEO"
+                    {...register("videoTranscript")}
+                  />
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>Optional. Improves accessibility and search indexing.</span>
+                    <span>{(getValues("videoTranscript") ?? "").length}/10000</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
             {mode === "create" ? (
               <>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -794,21 +1008,6 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
               </>
             )}
 
-            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                {...register("isFeatured")}
-              />
-              <span className="min-w-0">
-                <strong className="block text-sm font-medium text-foreground">Featured article</strong>
-                <small className="mt-0.5 block text-xs leading-4 text-muted-foreground">
-                  Highlight this story in featured sections and homepage placements.
-                </small>
-              </span>
-            </label>
-          </section>
-
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
             <h2 className="text-base font-semibold text-foreground">Tags</h2>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -834,9 +1033,12 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           <ArticleCoverImagePanel
             image={selectedImage}
             coverImageId={coverImageId}
+            coverImage={coverImage}
             onAltChange={handleAltChange}
             onCaptionChange={handleCaptionChange}
             onCoverChange={handleCoverChange}
+            onCoverSelect={handleCoverSelect}
+            onCoverClear={handleCoverClear}
             disabled={saving}
           />
 

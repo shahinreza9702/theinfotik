@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { buildStaticPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildStaticPageMetadata({
   title: "Contact",
-  description: "Contact TheInfoTik for news tips, corrections, advertising and general enquiries.",
-  alternates: { canonical: "/contact" },
-};
+  description:
+    "Contact The Infotik for news tips, corrections, advertising and general enquiries.",
+  path: "/contact",
+  keywords: ["Contact The Infotik", "news tips", "corrections", "advertising"],
+});
 
 export default function ContactPage() {
   return (

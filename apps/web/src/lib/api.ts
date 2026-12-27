@@ -5,6 +5,10 @@
  * same public URL) so the Next.js server can talk to the backend directly.
  */
 
+import { siteUrl } from "@/lib/seo";
+
+export { siteUrl };
+
 const BROWSER_API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
 const SERVER_API_URL = (process.env.API_URL || BROWSER_API_URL).replace(/\/$/, "");
 
@@ -71,6 +75,20 @@ export interface Category {
   updatedAt?: string;
 }
 
+export interface HomepageSection {
+  id: string;
+  categoryId: string;
+  title: string;
+  isActive: boolean;
+  displayOrder: number;
+  articleLimit: number;
+  layoutStyle: "grid" | "list" | "lead";
+  contentType: "ARTICLE" | "VIDEO" | null;
+  createdAt: string;
+  updatedAt: string;
+  category: Pick<Category, "id" | "name" | "slug" | "description">;
+}
+
 export interface Tag {
   id: string;
   name: string;
@@ -107,6 +125,12 @@ export interface ArticleListItem {
   canonicalUrl?: string | null;
   isBreaking: boolean;
   isFeatured: boolean;
+  isHero: boolean;
+  isMagazine: boolean;
+  contentType: "ARTICLE" | "VIDEO";
+  heroOrder?: number | null;
+  featuredOrder?: number | null;
+  magazineOrder?: number | null;
   viewCount: number;
   publishedAt: string | null;
   createdAt: string;
@@ -119,6 +143,12 @@ export interface ArticleListItem {
   category: Pick<Category, "id" | "name" | "slug" | "description">;
   tags: Pick<Tag, "id" | "name" | "slug">[];
   _count?: { comments: number; bookmarks: number; views: number };
+
+  // Video fields (populated when contentType === "VIDEO")
+  videoUrl?: string | null;
+  videoProvider?: string | null;
+  videoDuration?: number | null;
+  videoTranscript?: string | null;
 }
 
 export interface ArticleDetail extends ArticleListItem {
@@ -285,9 +315,9 @@ function buildQuery(params?: Record<string, string | number | boolean | undefine
 /** Server-side fetch: returns the full envelope, throws ApiError on failure. */
 export async function serverApiFetch<T>(
   path: string,
-  options: { cookie?: string; revalidate?: number | false } = {}
+  options: { cookie?: string; revalidate?: number | false; headers?: Record<string, string> } = {}
 ): Promise<ApiEnvelope<T>> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (options.cookie) headers.Cookie = options.cookie;
 
   let res: Response;
@@ -319,8 +349,11 @@ export async function serverApiFetch<T>(
   return payload;
 }
 
-async function serverApiData<T>(path: string): Promise<{ data: T; meta?: ApiMeta }> {
-  const payload = await serverApiFetch<T>(path);
+async function serverApiData<T>(
+  path: string,
+  options?: { headers?: Record<string, string> }
+): Promise<{ data: T; meta?: ApiMeta }> {
+  const payload = await serverApiFetch<T>(path, options);
   return { data: payload.data, meta: payload.meta };
 }
 
@@ -482,6 +515,9 @@ export async function getArticles(params?: {
   scope?: string;
   mine?: boolean;
   featured?: boolean;
+  contentType?: "ARTICLE" | "VIDEO";
+  isHero?: boolean;
+  isMagazine?: boolean;
 }): Promise<{ articles: ArticleListItem[]; meta?: ApiMeta }> {
   const query = buildQuery({
     page: params?.page,
@@ -495,15 +531,24 @@ export async function getArticles(params?: {
     scope: params?.scope,
     mine: params?.mine ? "true" : undefined,
     featured: params?.featured ? "true" : undefined,
+    contentType: params?.contentType,
+    isHero: params?.isHero ? "true" : undefined,
+    isMagazine: params?.isMagazine ? "true" : undefined,
   });
   const { data, meta } = await serverApiData<ArticleListItem[]>(`/articles${query}`);
   return { articles: data, meta };
 }
 
-export async function getArticleBySlug(slug: string, options: { track?: boolean } = {}): Promise<ArticleDetail | null> {
+export async function getArticleBySlug(
+  slug: string,
+  options: { track?: boolean; viewerHeaders?: Record<string, string> } = {}
+): Promise<ArticleDetail | null> {
   try {
     const query = options.track === false ? "?track=0" : "";
-    const { data } = await serverApiData<ArticleDetail>(`/articles/${encodeURIComponent(slug)}${query}`);
+    const { data } = await serverApiData<ArticleDetail>(
+      `/articles/${encodeURIComponent(slug)}${query}`,
+      options.viewerHeaders ? { headers: options.viewerHeaders } : undefined
+    );
     return data;
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 422)) return null;
@@ -574,6 +619,70 @@ export async function getTrending(limit = 6): Promise<ArticleListItem[]> {
   return data;
 }
 
+export async function getHeroArticles(limit = 4): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(`/articles/hero?limit=${limit}`);
+  return data;
+}
+
+export async function getFeaturedArticles(limit = 6): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(`/articles/featured?limit=${limit}`);
+  return data;
+}
+
+export async function getMagazineArticles(limit = 50): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(`/articles/magazine?limit=${limit}`);
+  return data;
+}
+
+export async function getHomepageSections(): Promise<HomepageSection[]> {
+  const { data } = await serverApiData<HomepageSection[]>(`/homepage-sections`);
+  return data;
+}
+
+export async function getHomepageSectionAdmin(): Promise<HomepageSection[]> {
+  const { data } = await serverApiData<HomepageSection[]>(`/homepage-sections/admin`);
+  return data;
+}
+
+export async function createHomepageSection(data: {
+  categoryId: string;
+  title: string;
+  isActive?: boolean;
+  displayOrder?: number;
+  articleLimit?: number;
+  layoutStyle?: "grid" | "list" | "lead";
+  contentType?: "ARTICLE" | "VIDEO";
+}): Promise<HomepageSection> {
+  const { data: section } = await apiFetch<HomepageSection>("/homepage-sections", {
+    method: "POST",
+    body: data,
+  });
+  return section;
+}
+
+export async function updateHomepageSection(
+  id: string,
+  data: Partial<{
+    categoryId: string;
+    title: string;
+    isActive: boolean;
+    displayOrder: number;
+    articleLimit: number;
+    layoutStyle: "grid" | "list" | "lead";
+    contentType: "ARTICLE" | "VIDEO" | null;
+  }>
+): Promise<HomepageSection> {
+  const { data: section } = await apiFetch<HomepageSection>(`/homepage-sections/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: data,
+  });
+  return section;
+}
+
+export async function deleteHomepageSection(id: string): Promise<void> {
+  await apiFetch<void>(`/homepage-sections/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function getPublicSettings(): Promise<Record<string, string>> {
   try {
     const { data } = await serverApiData<Record<string, string>>("/settings/public");
@@ -597,43 +706,34 @@ export interface HomeData {
   breaking: ArticleListItem[];
   hero: ArticleListItem[];
   latest: ArticleListItem[];
-  mostRead: ArticleListItem[];
+  featured: ArticleListItem[];
+  magazine: ArticleListItem[];
   trending: ArticleListItem[];
-  categories: Category[];
-  sections: { category: Category; articles: ArticleListItem[] }[];
+  sections: HomepageSection[];
   settings: Record<string, string>;
 }
 
 export async function getHomeData(): Promise<HomeData> {
-  const [breaking, heroResult, mostRead, trending, categories, settings] = await Promise.all([
-    getBreakingArticles(5),
-    getArticles({ limit: 4, sort: "latest" }),
-    getMostRead(5),
-    getTrending(6),
-    fetchCategories(),
-    getPublicSettings(),
-  ]);
-
-  const sectionCategories = categories.filter((c) => (c.articleCount ?? 0) > 0).slice(0, 4);
-  const sectionResults = await Promise.all(
-    sectionCategories.map(async (category) => {
-      try {
-        const { articles } = await getArticles({ category: category.slug, limit: 4 });
-        return { category, articles };
-      } catch {
-        return { category, articles: [] as ArticleListItem[] };
-      }
-    })
-  );
+  const [breaking, latestResult, hero, featured, magazine, trending, sections, settings] =
+    await Promise.all([
+      getBreakingArticles(5).catch(() => [] as ArticleListItem[]),
+      getArticles({ limit: 5, sort: "latest" }),
+      getHeroArticles(4).catch(() => [] as ArticleListItem[]),
+      getFeaturedArticles(6).catch(() => [] as ArticleListItem[]),
+      getMagazineArticles().catch(() => [] as ArticleListItem[]),
+      getTrending(5).catch(() => [] as ArticleListItem[]),
+      getHomepageSections().catch(() => [] as HomepageSection[]),
+      getPublicSettings(),
+    ]);
 
   return {
     breaking,
-    hero: heroResult.articles,
-    latest: heroResult.articles,
-    mostRead,
+    hero,
+    latest: latestResult.articles,
+    featured,
+    magazine,
     trending,
-    categories,
-    sections: sectionResults.filter((section) => section.articles.length > 0),
+    sections,
     settings,
   };
 }
@@ -688,10 +788,6 @@ export function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
-}
-
-export function siteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
 /* ------------------------------------------------------------------ */

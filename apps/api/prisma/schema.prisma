@@ -42,6 +42,11 @@ enum SettingType {
   TEXT
 }
 
+enum ContentType {
+  ARTICLE
+  VIDEO
+}
+
 enum NotificationType {
   ARTICLE_SUBMITTED
   ARTICLE_APPROVED
@@ -100,6 +105,7 @@ model Category {
   children Category[] @relation("CategoryParent")
   image    Media?     @relation("CategoryImage", fields: [imageId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   articles Article[]
+  homepageSections HomepageSection[]
 
   @@index([isActive, sortOrder])
   @@map("categories")
@@ -121,6 +127,16 @@ model Article {
   canonicalUrl   String?       @map("canonical_url")
   isBreaking     Boolean       @default(false) @map("is_breaking")
   isFeatured     Boolean       @default(false) @map("is_featured")
+  isHero         Boolean       @default(false) @map("is_hero")
+  isMagazine     Boolean       @default(false) @map("is_magazine")
+  contentType    ContentType   @default(ARTICLE) @map("content_type")
+  heroOrder      Int?          @map("hero_order")
+  featuredOrder  Int?          @map("featured_order")
+  magazineOrder  Int?          @map("magazine_order")
+  videoUrl       String?       @map("video_url")
+  videoProvider  String?       @map("video_provider")
+  videoDuration  Int?          @map("video_duration")
+  videoTranscript String?     @map("video_transcript")
   viewCount      Int           @default(0) @map("view_count")
   publishedAt    DateTime?     @map("published_at")
   createdAt      DateTime      @default(now()) @map("created_at")
@@ -139,6 +155,10 @@ model Article {
   @@index([status, publishedAt])
   @@index([categoryId, status])
   @@index([authorId, status])
+  @@index([contentType, status])
+  @@index([isHero, status])
+  @@index([isFeatured, status])
+  @@index([isMagazine, status])
   @@map("articles")
 }
 
@@ -307,4 +327,23 @@ model NewsletterSubscriber {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("newsletter_subscribers")
+}
+
+model HomepageSection {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  categoryId    String   @map("category_id") @db.ObjectId
+  title         String   @map("title")
+  isActive      Boolean  @default(true) @map("is_active")
+  displayOrder  Int      @default(0) @map("display_order")
+  articleLimit  Int      @default(6) @map("article_limit")
+  layoutStyle   String   @default("grid") @map("layout_style")
+  contentType   ContentType? @map("content_type")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([categoryId, contentType])
+  @@index([isActive, displayOrder])
+  @@map("homepage_sections")
 }

@@ -1,27 +1,17 @@
-
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer"
-
-export const metadata: Metadata = {
-    title: {
-        default: "TheInfotik — Latest News & Updates",
-        template: "%s | TheInfotik",
-    },
-    description:
-        "Read the latest news, breaking stories, technology, business, sports, and more on TheInfotik.",
-};
+import Footer from "@/components/layout/Footer";
 
 export default function PublicLayout({
-    children,
+  children,
 }: Readonly<{
-    children: React.ReactNode;
+  children: ReactNode;
 }>) {
-    return (
-        <>
-            <Header />
-            {children}
-            <Footer />
-        </>
-    );
+  return (
+    <>
+      <Header />
+      {children}
+      <Footer />
+    </>
+  );
 }

@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getArticles } from "@/lib/api";
+import { buildStaticPageMetadata } from "@/lib/seo";
 import ListingView from "@/components/article/ListingView";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildStaticPageMetadata({
   title: "Featured Stories",
-  description: "Editor's picks and featured reporting from TheInfoTik.",
-  alternates: { canonical: "/featured" },
-};
+  description:
+    "Editor's picks, investigations and featured reporting from The Infotik.",
+  path: "/featured",
+  keywords: ["featured stories", "editor's picks", "investigations", "in-depth reporting"],
+});
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 

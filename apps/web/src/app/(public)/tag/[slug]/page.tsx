@@ -1,7 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getTagBySlug, siteUrl } from "@/lib/api";
+import { getTagBySlug } from "@/lib/api";
+import {
+  DEFAULT_ROBOTS,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  buildAlternates,
+  buildFallbackPageMetadata,
+  buildSocialMetadata,
+  humanizeSlug,
+  normalizeKeywords,
+  siteUrl,
+  withSiteName,
+} from "@/lib/seo";
 import ListingView from "@/components/article/ListingView";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -12,24 +24,41 @@ function first(value: string | string[] | undefined) {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
+  let result: Awaited<ReturnType<typeof getTagBySlug>> = null;
   try {
-    const result = await getTagBySlug(slug, { limit: 1 });
-    if (result) {
-      const title = `#${result.tag.name}`;
-      const description = result.tag.description || `Articles tagged ${result.tag.name} on TheInfotik.`;
-      const url = `${siteUrl()}/tag/${result.tag.slug}`;
-      return {
-        title,
-        description,
-        alternates: { canonical: url },
-        openGraph: { type: "website", title, description, url, siteName: "TheInfotik" },
-        twitter: { card: "summary", title, description },
-      };
-    }
+    result = await getTagBySlug(slug, { limit: 1 });
   } catch {
-    // fall through
+    return buildFallbackPageMetadata({
+      title: `#${humanizeSlug(slug) || "Tag"}`,
+      path: `/tag/${slug}`,
+    });
   }
-  return { title: "Tag" };
+
+  if (!result) {
+    return { title: "Tag Not Found", robots: { index: false, follow: false } };
+  }
+
+  const title = `#${result.tag.name}`;
+  const description =
+    result.tag.description || `Articles tagged ${result.tag.name} on ${SITE_NAME}.`;
+  const url = `${siteUrl()}/tag/${result.tag.slug}`;
+  return {
+    title,
+    description,
+    keywords: normalizeKeywords([
+      result.tag.name,
+      `${result.tag.name} news`,
+      ...SITE_KEYWORDS,
+    ]),
+    alternates: buildAlternates(url),
+    robots: DEFAULT_ROBOTS,
+    ...buildSocialMetadata({
+      title: withSiteName(title),
+      description,
+      url,
+      type: "website",
+    }),
+  };
 }
 
 async function TagContent({

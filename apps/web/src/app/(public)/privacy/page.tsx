@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { buildStaticPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildStaticPageMetadata({
   title: "Privacy Policy",
-  description: "How TheInfoTik collects, uses and protects your personal information.",
-  alternates: { canonical: "/privacy" },
-};
+  description:
+    "How The Infotik collects, uses and protects your personal information.",
+  path: "/privacy",
+  keywords: ["privacy policy", "The Infotik privacy", "reader data"],
+});
 
 export default function PrivacyPage() {
   return (

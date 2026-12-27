@@ -1,7 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getAuthorByUsername, siteUrl } from "@/lib/api";
+import { getAuthorByUsername } from "@/lib/api";
+import {
+  DEFAULT_ROBOTS,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  buildAlternates,
+  buildFallbackPageMetadata,
+  buildSocialMetadata,
+  humanizeSlug,
+  normalizeKeywords,
+  siteUrl,
+  withSiteName,
+} from "@/lib/seo";
 import ListingView from "@/components/article/ListingView";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -12,31 +24,46 @@ function first(value: string | string[] | undefined) {
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;
+  let result: Awaited<ReturnType<typeof getAuthorByUsername>> = null;
   try {
-    const result = await getAuthorByUsername(username, { limit: 1 });
-    if (result) {
-      const title = result.author.name;
-      const description = result.author.bio || `Stories by ${result.author.name} on TheInfotik.`;
-      const url = `${siteUrl()}/author/${result.author.username}`;
-      return {
-        title,
-        description,
-        alternates: { canonical: url },
-        openGraph: {
-          type: "profile",
-          title,
-          description,
-          url,
-          siteName: "TheInfotik",
-          images: result.author.avatarUrl ? [{ url: result.author.avatarUrl }] : undefined,
-        },
-        twitter: { card: "summary", title, description },
-      };
-    }
+    result = await getAuthorByUsername(username, { limit: 1 });
   } catch {
-    // fall through
+    return buildFallbackPageMetadata({
+      title: humanizeSlug(username) || "Author",
+      path: `/author/${username}`,
+    });
   }
-  return { title: "Author" };
+
+  if (!result) {
+    return { title: "Author Not Found", robots: { index: false, follow: false } };
+  }
+
+  const title = result.author.name;
+  const description =
+    result.author.bio || `Stories by ${result.author.name} on ${SITE_NAME}.`;
+  const url = `${siteUrl()}/author/${result.author.username}`;
+  const images = result.author.avatarUrl
+    ? [{ url: result.author.avatarUrl, alt: result.author.name }]
+    : undefined;
+  return {
+    title,
+    description,
+    keywords: normalizeKeywords([
+      result.author.name,
+      `${result.author.name} articles`,
+      ...SITE_KEYWORDS,
+    ]),
+    alternates: buildAlternates(url),
+    robots: DEFAULT_ROBOTS,
+    ...buildSocialMetadata({
+      title: withSiteName(title),
+      description,
+      url,
+      type: "profile",
+      profile: { username: result.author.username },
+      images,
+    }),
+  };
 }
 
 async function AuthorContent({

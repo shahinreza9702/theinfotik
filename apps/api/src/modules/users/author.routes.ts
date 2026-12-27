@@ -9,9 +9,15 @@ const router = Router();
 
 // GET /api/authors/:username — public author profile + published articles
 router.get("/:username", async (req, res) => {
+  const identifier = String(req.params.username).trim();
+  // Only query the ObjectId `id` field when the identifier actually looks
+  // like an ObjectId; otherwise Prisma throws a malformed ObjectId error for
+  // normal username lookups.
   const author = await prisma.user.findFirst({
     where: {
-      OR: [{ username: String(req.params.username) }, { id: String(req.params.username) }],
+      ...(/^[a-f0-9]{24}$/i.test(identifier)
+        ? { OR: [{ username: identifier }, { id: identifier }] }
+        : { username: identifier }),
       isActive: true,
     },
     select: {

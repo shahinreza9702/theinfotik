@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buildStaticPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "About TheInfoTik",
-  description: "Learn about TheInfoTik — an independent digital magazine covering technology, business, politics, sports and culture.",
-  alternates: { canonical: "/about" },
-};
+export const metadata: Metadata = buildStaticPageMetadata({
+  title: "About Us",
+  description:
+    "Learn about The Infotik - an independent digital news magazine covering technology, business, politics, sports, science and culture.",
+  path: "/about",
+  keywords: ["About The Infotik", "independent journalism", "Bangladesh news", "digital magazine"],
+});
 
 export default function AboutPage() {
   return (
@@ -40,7 +43,10 @@ export default function AboutPage() {
             more about our writers on their author pages linked from every article.
           </p>
           <p>
-            Have a story idea or feedback? <Link href="/contact">Get in touch</Link>.
+            Have a story idea or feedback? <Link href="/contact">Get in touch</Link>. You can also read
+            our <Link href="/editorial-policy">editorial policy</Link>,{" "}
+            <Link href="/fact-checking-policy">fact-checking policy</Link> and{" "}
+            <Link href="/corrections-policy">corrections policy</Link>.
           </p>
         </article>
       </div>

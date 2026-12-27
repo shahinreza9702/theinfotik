@@ -142,6 +142,16 @@ export interface CreateArticleInput {
   canonicalUrl?: string | null;
   isBreaking?: boolean;
   isFeatured?: boolean;
+  isHero?: boolean;
+  isMagazine?: boolean;
+  heroOrder?: number | null;
+  featuredOrder?: number | null;
+  magazineOrder?: number | null;
+  contentType?: string;
+  videoUrl?: string | null;
+  videoProvider?: string | null;
+  videoDuration?: number | null;
+  videoTranscript?: string | null;
   status?: ArticleStatus;
 }
 
@@ -185,6 +195,16 @@ export async function createArticle(user: AuthUser, input: CreateArticleInput) {
         canonicalUrl: input.canonicalUrl || null,
         isBreaking: input.isBreaking ?? false,
         isFeatured: input.isFeatured ?? false,
+        isHero: input.isHero ?? false,
+        isMagazine: input.isMagazine ?? false,
+        contentType: (input.contentType === "VIDEO" ? "VIDEO" : "ARTICLE") as any,
+        heroOrder: input.heroOrder ?? null,
+        featuredOrder: input.featuredOrder ?? null,
+        magazineOrder: input.magazineOrder ?? null,
+        videoUrl: input.videoUrl || null,
+        videoProvider: input.videoProvider || null,
+        videoDuration: input.videoDuration ?? null,
+        videoTranscript: input.videoTranscript || null,
         publishedAt,
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
@@ -227,6 +247,16 @@ export async function updateArticle(user: AuthUser, articleId: string, input: Up
   if (input.canonicalUrl !== undefined) data.canonicalUrl = input.canonicalUrl || null;
   if (input.isBreaking !== undefined) data.isBreaking = input.isBreaking;
   if (input.isFeatured !== undefined) data.isFeatured = input.isFeatured;
+  if (input.isHero !== undefined) data.isHero = input.isHero;
+  if (input.isMagazine !== undefined) data.isMagazine = input.isMagazine;
+  if (input.contentType !== undefined) data.contentType = input.contentType as any;
+  if (input.heroOrder !== undefined) data.heroOrder = input.heroOrder ?? null;
+  if (input.featuredOrder !== undefined) data.featuredOrder = input.featuredOrder ?? null;
+  if (input.magazineOrder !== undefined) data.magazineOrder = input.magazineOrder ?? null;
+  if (input.videoUrl !== undefined) data.videoUrl = input.videoUrl || null;
+  if (input.videoProvider !== undefined) data.videoProvider = input.videoProvider || null;
+  if (input.videoDuration !== undefined) data.videoDuration = input.videoDuration ?? null;
+  if (input.videoTranscript !== undefined) data.videoTranscript = input.videoTranscript || null;
   if (input.categoryId !== undefined) data.category = { connect: { id: input.categoryId } };
   if (input.coverImageId !== undefined) {
     data.coverImage = input.coverImageId ? { connect: { id: input.coverImageId } } : { disconnect: true };
@@ -385,6 +415,9 @@ export function buildArticleWhere(
     mine?: boolean;
     scope?: string;
     featured?: boolean;
+    contentType?: string;
+    isHero?: boolean;
+    isMagazine?: boolean;
   },
   viewer?: AuthUser | null
 ): Prisma.ArticleWhereInput {
@@ -410,6 +443,10 @@ export function buildArticleWhere(
   }
 
   if (query.featured) where.isFeatured = true;
+
+  if (query.contentType) where.contentType = query.contentType as any;
+  if (query.isHero) where.isHero = true;
+  if (query.isMagazine) where.isMagazine = true;
 
   if (query.category) where.category = { slug: query.category };
   if (query.tag) where.tags = { some: { tag: { slug: query.tag } } };

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { ArticleStatus, Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../database/prisma";
@@ -29,6 +29,43 @@ import { createHash } from "node:crypto";
 
 const router = Router();
 
+const VIEW_DEDUPE_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+// Automated clients, link previews and headless browsers should not influence popularity.
+const AUTOMATED_USER_AGENT =
+  /googlebot|bingbot|yandexbot|duckduckbot|baiduspider|slurp|bingpreview|facebookexternalhit|twitterbot|linkedinbot|telegrambot|discordbot|whatsapp|applebot|embedly|pinterestbot|crawler|spider|headlesschrome|phantomjs|puppeteer|playwright|python-requests|curl\/|wget\/|axios\/|node-fetch|undici|\bnode\b/i;
+
+function firstHeaderValue(value: string | string[] | undefined): string {
+  const raw = Array.isArray(value) ? value[0] ?? "" : value ?? "";
+  return raw.split(",")[0]?.trim() ?? "";
+}
+
+function viewerIp(req: Request): string {
+  const forwarded =
+    firstHeaderValue(req.headers["x-viewer-ip"]) ||
+    firstHeaderValue(req.headers["x-forwarded-for"]) ||
+    firstHeaderValue(req.headers["x-real-ip"]);
+  const ip = forwarded || req.ip || req.socket.remoteAddress || "";
+  return ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+}
+
+function isAutomatedViewRequest(req: Request): boolean {
+  if (req.method === "HEAD") return true;
+
+  const purpose = `${firstHeaderValue(req.headers["purpose"])} ${firstHeaderValue(req.headers["sec-purpose"])}`.toLowerCase();
+  if (purpose.includes("prefetch") || purpose.includes("prerender")) return true;
+
+  const userAgent = firstHeaderValue(req.headers["x-viewer-user-agent"]) || firstHeaderValue(req.headers["user-agent"]);
+  if (!userAgent) return true;
+  return AUTOMATED_USER_AGENT.test(userAgent);
+}
+
+function clampLimit(raw: unknown, fallback: number, max: number): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 1) return fallback;
+  return Math.min(Math.floor(value), max);
+}
+
 const tagInput = z.union([
   z.string().trim().min(1).max(60),
   z.object({ id: z.string().optional(), name: z.string().trim().min(1).max(60).optional() }),
@@ -38,6 +75,8 @@ const nullableUrl = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? null : value),
   z.string().url().max(500).nullable().optional()
 );
+
+const contentTypeEnum = z.enum(["ARTICLE", "VIDEO"]).optional();
 
 const createArticleSchema = z.object({
   title: z.string().trim().min(3).max(200),
@@ -52,6 +91,16 @@ const createArticleSchema = z.object({
   canonicalUrl: nullableUrl,
   isBreaking: z.boolean().optional(),
   isFeatured: z.boolean().optional(),
+  isHero: z.boolean().optional(),
+  isMagazine: z.boolean().optional(),
+  heroOrder: z.number().int().nonnegative().nullable().optional(),
+  featuredOrder: z.number().int().nonnegative().nullable().optional(),
+  magazineOrder: z.number().int().nonnegative().nullable().optional(),
+  contentType: contentTypeEnum,
+  videoUrl: nullableUrl,
+  videoProvider: z.string().trim().max(50).nullable().optional(),
+  videoDuration: z.number().int().nonnegative().nullable().optional(),
+  videoTranscript: z.string().trim().max(10_000).nullable().optional(),
   status: z.nativeEnum(ArticleStatus).optional(),
 });
 
@@ -62,7 +111,7 @@ const updateArticleSchema = createArticleSchema
 
 // GET /api/articles/breaking
 router.get("/breaking", async (_req, res) => {
-  const limit = Math.min(Number(_req.query.limit) || 5, 20);
+  const limit = clampLimit(_req.query.limit, 5, 20);
   const articles = await prisma.article.findMany({
     where: { status: ArticleStatus.PUBLISHED, isBreaking: true },
     orderBy: [{ publishedAt: "desc" }],
@@ -72,22 +121,95 @@ router.get("/breaking", async (_req, res) => {
   sendSuccess(res, articles.map(mapArticleListItem));
 });
 
-// GET /api/articles/trending
-router.get("/trending", async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 6, 20);
-  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+// GET /api/articles/hero — admin-curated hero stories
+router.get("/hero", async (_req, res) => {
+  const limit = clampLimit(_req.query.limit, 1, 20);
   const articles = await prisma.article.findMany({
-    where: { status: ArticleStatus.PUBLISHED, publishedAt: { gte: since } },
-    orderBy: [{ views: { _count: "desc" } }, { viewCount: "desc" }, { publishedAt: "desc" }],
+    where: { status: ArticleStatus.PUBLISHED, isHero: true },
+    orderBy: [{ heroOrder: "asc" }, { publishedAt: "desc" }],
     take: limit,
     include: articleInclude,
   });
   sendSuccess(res, articles.map(mapArticleListItem));
 });
 
+// GET /api/articles/featured — featured stories
+router.get("/featured", async (_req, res) => {
+  const limit = clampLimit(_req.query.limit, 1, 50);
+  const articles = await prisma.article.findMany({
+    where: { status: ArticleStatus.PUBLISHED, isFeatured: true },
+    orderBy: [{ featuredOrder: "asc" }, { publishedAt: "desc" }],
+    take: limit,
+    include: articleInclude,
+  });
+  sendSuccess(res, articles.map(mapArticleListItem));
+});
+
+// GET /api/articles/magazine — magazine carousel stories
+router.get("/magazine", async (_req, res) => {
+  const limit = clampLimit(_req.query.limit, 1, 50);
+  const articles = await prisma.article.findMany({
+    where: { status: ArticleStatus.PUBLISHED, isMagazine: true },
+    orderBy: [{ magazineOrder: "asc" }, { publishedAt: "desc" }],
+    take: limit,
+    include: articleInclude,
+  });
+  sendSuccess(res, articles.map(mapArticleListItem));
+});
+
+// GET /api/articles/trending
+// Weighted scoring: 24h unique views (high weight) + 7-day unique views + lifetime views + recency decay.
+router.get("/trending", async (req, res) => {
+  const limit = clampLimit(req.query.limit, 5, 20);
+  const now = Date.now();
+  const since24h = new Date(now - 24 * 60 * 60 * 1000);
+  const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000);
+
+  type TrendingArticle = Prisma.ArticleGetPayload<{ include: typeof articleInclude }>;
+
+  const [views24h, views7d, allPublished] = await Promise.all([
+    prisma.articleView.groupBy({
+      by: ["articleId"],
+      where: { createdAt: { gte: since24h } },
+      _count: { _all: true },
+    }),
+    prisma.articleView.groupBy({
+      by: ["articleId"],
+      where: { createdAt: { gte: since7d } },
+      _count: { _all: true },
+    }),
+    prisma.article.findMany({
+      where: { status: ArticleStatus.PUBLISHED },
+      include: articleInclude,
+    }),
+  ]);
+
+  const views24hMap = new Map(views24h.map((r) => [r.articleId, r._count._all]));
+  const views7dMap = new Map(views7d.map((r) => [r.articleId, r._count._all]));
+
+  const scored = allPublished.map((article): { article: TrendingArticle; score: number } => {
+    const v24 = views24hMap.get(article.id) ?? 0;
+    const v7 = views7dMap.get(article.id) ?? 0;
+    const lifetime = article.viewCount ?? 0;
+
+    const publishedMs = article.publishedAt?.getTime() ?? article.createdAt.getTime();
+    const ageDays = (now - publishedMs) / (24 * 60 * 60 * 1000);
+    const recencyBoost = Math.max(0, 1 - ageDays / 30);
+
+    const score = v24 * 3 + v7 * 1.5 + lifetime * 0.1 + recencyBoost * 5;
+    return { article: article as TrendingArticle, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score || (b.article.publishedAt?.getTime() ?? 0) - (a.article.publishedAt?.getTime() ?? 0));
+
+  const selected = scored.slice(0, limit).map((entry) => entry.article);
+
+  sendSuccess(res, selected.map(mapArticleListItem));
+});
+
 // GET /api/articles/most-read
 router.get("/most-read", async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 5, 20);
+  const limit = clampLimit(req.query.limit, 5, 20);
   const articles = await prisma.article.findMany({
     where: { status: ArticleStatus.PUBLISHED },
     orderBy: [{ viewCount: "desc" }, { publishedAt: "desc" }],
@@ -115,6 +237,9 @@ router.get("/", optionalAuth, async (req, res) => {
       mine: q.mine === "true" || q.mine === "1",
       scope: q.scope,
       featured: q.featured === "true" || q.featured === "1",
+      contentType: q.contentType,
+      isHero: q.isHero === "true" || q.isHero === "1",
+      isMagazine: q.isMagazine === "true" || q.isMagazine === "1",
     },
     req.user
   );
@@ -149,17 +274,34 @@ router.get("/:slug", optionalAuth, async (req, res) => {
 
   const { article, canonicalSlug, redirected } = found;
 
-  const track = req.query.track !== "0";
-  if (track) {
-    // Register view
-    const ip = req.ip || req.socket.remoteAddress || "";
+  let countedView = false;
+  if (req.query.track !== "0" && !isAutomatedViewRequest(req)) {
+    // De-duplicate repeated requests from the same visitor for the same story
+    // within a short window so refreshes and prefetches do not inflate popularity.
+    const ip = viewerIp(req);
     const ipHash = ip ? createHash("sha256").update(ip).digest("hex").slice(0, 32) : null;
-    void prisma
-      .$transaction([
-        prisma.article.update({ where: { id: article.id }, data: { viewCount: { increment: 1 } } }),
-        prisma.articleView.create({ data: { articleId: article.id, userId: req.user?.id ?? null, ipHash } }),
-      ])
-      .catch((error) => console.error("[article] failed to record view", error));
+    try {
+      const recentlyCounted = ipHash
+        ? await prisma.articleView.findFirst({
+            where: {
+              articleId: article.id,
+              ipHash,
+              createdAt: { gte: new Date(Date.now() - VIEW_DEDUPE_WINDOW_MS) },
+            },
+            select: { id: true },
+          })
+        : null;
+
+      if (!recentlyCounted) {
+        await prisma.$transaction([
+          prisma.article.update({ where: { id: article.id }, data: { viewCount: { increment: 1 } } }),
+          prisma.articleView.create({ data: { articleId: article.id, userId: req.user?.id ?? null, ipHash } }),
+        ]);
+        countedView = true;
+      }
+    } catch (error) {
+      console.error("[article] failed to record view", error);
+    }
   }
 
   const [related, prevArticle, nextArticle] = await Promise.all([
@@ -196,7 +338,7 @@ router.get("/:slug", optionalAuth, async (req, res) => {
   const mapped = mapArticle(article);
   sendSuccess(res, {
     ...mapped,
-    viewCount: mapped.viewCount + (track ? 1 : 0),
+    viewCount: mapped.viewCount + (countedView ? 1 : 0),
     canonicalSlug,
     redirected,
     related: related.map(mapArticleListItem),

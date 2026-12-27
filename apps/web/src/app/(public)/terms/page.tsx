@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { buildStaticPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildStaticPageMetadata({
   title: "Terms & Conditions",
-  description: "Terms and conditions governing the use of TheInfoTik.",
-  alternates: { canonical: "/terms" },
-};
+  description: "Terms and conditions governing the use of The Infotik.",
+  path: "/terms",
+  keywords: ["terms and conditions", "The Infotik terms", "site usage"],
+});
 
 export default function TermsPage() {
   return (

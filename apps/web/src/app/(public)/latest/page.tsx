@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getArticles } from "@/lib/api";
+import { buildStaticPageMetadata } from "@/lib/seo";
 import ListingView from "@/components/article/ListingView";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildStaticPageMetadata({
   title: "Latest News",
-  description: "The latest news and updates from Bangladesh and around the world.",
-  alternates: { canonical: "/latest" },
-};
+  description:
+    "The latest news and updates from Bangladesh and around the world, newest first.",
+  path: "/latest",
+  keywords: ["latest news", "breaking news", "Bangladesh news", "world news"],
+});
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 

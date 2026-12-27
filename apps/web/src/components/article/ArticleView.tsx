@@ -1,61 +1,63 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArticleDetail, Comment as ArticleComment, formatDate, readingTime, siteUrl } from "@/lib/api";
+import {
+  SITE_NAME,
+  POLICY_PATHS,
+  buildArticleJsonLd,
+  buildBreadcrumbJsonLd,
+  safeJsonLd,
+} from "@/lib/seo";
 import ShareButtons from "@/components/article/ShareButtons";
 import CommentSection from "@/components/article/CommentSection";
 import NewsCard from "@/components/article/NewsCard";
+import VideoPlayer from "@/components/article/VideoPlayer";
 
 interface ArticleViewProps {
   article: ArticleDetail;
   comments: ArticleComment[];
 }
 
-function safeJsonLd(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, "\\u003c");
-}
-
 export default function ArticleView({ article, comments }: ArticleViewProps) {
   const url = `${siteUrl()}/${article.canonicalSlug || article.slug}`;
-  const imageUrl = article.imageUrl || `${siteUrl()}/opengraph-image`;
   const author = article.author;
 
-  const articleJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "NewsArticle",
-    headline: article.seoTitle || article.title,
-    description: article.seoDescription || article.excerpt || undefined,
-    image: [imageUrl],
-    datePublished: article.publishedAt || article.createdAt,
-    dateModified: article.updatedAt,
-    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+  const articleJsonLd = buildArticleJsonLd({
+    id: article.id,
+    title: article.title,
+    slug: article.slug,
+    canonicalSlug: article.canonicalSlug,
+    excerpt: article.excerpt,
+    content: article.content,
+    seoTitle: article.seoTitle,
+    seoDescription: article.seoDescription,
+    canonicalUrl: article.canonicalUrl,
+    publishedAt: article.publishedAt,
+    createdAt: article.createdAt,
+    updatedAt: article.updatedAt,
+    contentType: article.contentType,
+    videoUrl: article.videoUrl,
+    videoProvider: article.videoProvider,
+    videoDuration: article.videoDuration,
     author: {
-      "@type": "Person",
-      name: author.name,
-      url: `${siteUrl()}/author/${author.username}`,
+      name: article.author.name,
+      username: article.author.username,
+      avatarUrl: article.author.avatarUrl,
     },
-    publisher: {
-      "@type": "Organization",
-      name: "TheInfotik",
-      logo: { "@type": "ImageObject", url: `${siteUrl()}/icon` },
+    category: {
+      name: article.category.name,
+      slug: article.category.slug,
     },
-    articleSection: article.category.name,
-    keywords: article.tags.map((tag) => tag.name).join(", "),
-  };
-
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: siteUrl() },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: article.category.name,
-        item: `${siteUrl()}/${article.category.slug}`,
-      },
-      { "@type": "ListItem", position: 3, name: article.title, item: url },
-    ],
-  };
+    tags: article.tags.map((tag) => ({ name: tag.name, slug: tag.slug })),
+    imageUrl: article.imageUrl,
+    imageAlt: article.imageAlt,
+    coverImage: article.coverImage,
+  });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", url: "/" },
+    { name: article.category.name, url: `/${article.category.slug}` },
+    { name: article.title, url },
+  ]);
 
   return (
     <article className="article-page">
@@ -124,12 +126,45 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
         </figure>
       )}
 
+      {article.contentType === "VIDEO" && article.videoUrl ? (
+        <>
+          <section className="article-video">
+            <VideoPlayer
+              videoUrl={article.videoUrl}
+              videoProvider={article.videoProvider}
+              videoDuration={article.videoDuration}
+            />
+          </section>
+          {article.videoTranscript && (
+            <section className="article-transcript" aria-labelledby="transcript-heading">
+              <details className="article-transcript__details">
+                <summary className="article-transcript__summary" id="transcript-heading">
+                  Transcript
+                </summary>
+                <div
+                  className="article-transcript__body prose"
+                  dangerouslySetInnerHTML={{ __html: article.videoTranscript }}
+                />
+              </details>
+            </section>
+          )}
+        </>
+      ) : (
+        <div className="article-body prose" dangerouslySetInnerHTML={{ __html: article.content }} />
+      )}
+
       <ShareButtons title={article.title} url={url} />
 
-      <div
-        className="article-body prose"
-        dangerouslySetInnerHTML={{ __html: article.content }}
-      />
+      <aside className="article-trust" aria-label="Editorial standards and updates">
+        <p>
+          <strong>{SITE_NAME} editorial standards:</strong> This story was reported and edited under
+          our <Link href={POLICY_PATHS.editorial}>editorial policy</Link> and{" "}
+          <Link href={POLICY_PATHS.factChecking}>fact-checking standards</Link>. Last updated{" "}
+          <time dateTime={article.updatedAt}>{formatDate(article.updatedAt)}</time>. Spotted an
+          error? Read our <Link href={POLICY_PATHS.corrections}>corrections policy</Link> or{" "}
+          <Link href="/contact">contact the newsroom</Link>.
+        </p>
+      </aside>
 
       {article.tags.length > 0 && (
         <footer className="article-tags">

@@ -1,5 +1,28 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import HomeContent from "@/components/home/HomeContent";
+import {
+  DEFAULT_ROBOTS,
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_TITLE_DEFAULT,
+  buildAlternates,
+  buildSocialMetadata,
+} from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: { absolute: SITE_TITLE_DEFAULT },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  alternates: buildAlternates("/"),
+  robots: DEFAULT_ROBOTS,
+  ...buildSocialMetadata({
+    title: SITE_TITLE_DEFAULT,
+    description: SITE_DESCRIPTION,
+    url: "/",
+    type: "website",
+  }),
+};
 
 function HomeLoading() {
   return (
@@ -10,7 +33,7 @@ function HomeLoading() {
         <div className="skeleton" />
         <div className="skeleton" />
       </div>
-      <span className="sr-only">Loading latest stories…</span>
+      <span className="sr-only">Loading latest stories.</span>
     </div>
   );
 }
