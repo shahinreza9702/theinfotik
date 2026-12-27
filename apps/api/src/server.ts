@@ -2,9 +2,14 @@ import { createApp } from "./app";
 import { env } from "./config/env";
 import { prisma } from "./database/prisma";
 
+// Vercel's Express runtime consumes the exported handler. The local listener
+// below is only started outside Vercel, so the same entry point works locally
+// and in production.
+export const app = createApp();
+export default app;
+
 async function main() {
   await prisma.$connect();
-  const app = createApp();
   const server = app.listen(env.PORT, () => {
     console.log(`TheInfoTik API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
   });
@@ -22,8 +27,10 @@ async function main() {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
-main().catch(async (error) => {
-  console.error("Failed to start server:", error);
-  await prisma.$disconnect().catch(() => undefined);
-  process.exit(1);
-});
+if (process.env.VERCEL !== "1") {
+  main().catch(async (error) => {
+    console.error("Failed to start server:", error);
+    await prisma.$disconnect().catch(() => undefined);
+    process.exit(1);
+  });
+}
