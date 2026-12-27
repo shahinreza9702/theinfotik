@@ -6,7 +6,13 @@ export const metadata: Metadata = { title: "Sign In" };
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="auth-card"><p>Loading…</p></div>}>
+    <Suspense
+      fallback={
+        <div className="auth-card auth-card--loading">
+          <p className="muted">Loading sign in…</p>
+        </div>
+      }
+    >
       <LoginForm />
     </Suspense>
   );

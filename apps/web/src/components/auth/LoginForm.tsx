@@ -68,7 +68,12 @@ export default function LoginForm() {
           />
         </div>
         <div className="field">
-          <label htmlFor="login-password">Password</label>
+          <div className="field__label-row">
+            <label htmlFor="login-password">Password</label>
+            <Link href="/forgot-password" className="field__link">
+              Forgot password?
+            </Link>
+          </div>
           <input
             id="login-password"
             className="input"

@@ -63,7 +63,7 @@ export default function AccountOverviewPage() {
       <div className="stat-grid">
         <div className="stat-card">
           <span className="stat-card__label">Role</span>
-          <strong className="stat-card__value">{user?.role ?? "…"}</strong>
+          <strong className="stat-card__value">{user?.role.replace(/_/g, " ") ?? "…"}</strong>
           <span className="stat-card__hint">Member since {formatDateTime(user?.createdAt)}</span>
         </div>
         <div className="stat-card">
@@ -82,7 +82,7 @@ export default function AccountOverviewPage() {
         <div className="panel__head">
           <h2>Notifications</h2>
           {unread > 0 && (
-            <button className="btn btn--sm" type="button" onClick={markAllRead}>
+            <button className="btn btn--sm btn--ghost" type="button" onClick={markAllRead}>
               Mark all read
             </button>
           )}
@@ -99,7 +99,7 @@ export default function AccountOverviewPage() {
                   <span className="muted">{formatDateTime(item.createdAt)}</span>
                 </div>
                 {!item.isRead && (
-                  <button className="btn btn--sm" type="button" onClick={() => markRead(item.id)}>
+                  <button className="btn btn--sm btn--ghost" type="button" onClick={() => markRead(item.id)}>
                     Mark read
                   </button>
                 )}

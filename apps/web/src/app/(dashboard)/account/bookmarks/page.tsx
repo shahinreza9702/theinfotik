@@ -71,7 +71,7 @@ export default function BookmarksPage() {
                   <Link href={`/${bookmark.article.slug}`}>{bookmark.article.title}</Link>
                 </h2>
                 <p className="muted">{formatDate(bookmark.article.publishedAt)}</p>
-                <button className="btn btn--sm" type="button" onClick={() => remove(bookmark.article.id)}>
+                <button className="btn btn--sm btn--ghost" type="button" onClick={() => remove(bookmark.article.id)}>
                   Remove bookmark
                 </button>
               </div>
