@@ -70,5 +70,9 @@ export function createApp() {
   return app;
 }
 
+// Vercel's Express runtime detects src/app as the function entrypoint and
+// requires a default exported Express application.
+export default createApp();
+
 // Re-export so media module consumers can import from one place
 export { prisma };
