@@ -20,7 +20,11 @@ export const uploadDir = path.isAbsolute(env.UPLOAD_DIR)
   ? env.UPLOAD_DIR
   : path.resolve(process.cwd(), env.UPLOAD_DIR);
 
-fs.mkdirSync(uploadDir, { recursive: true });
+// Vercel's filesystem is read-only and ephemeral. ImgBB is required there;
+// only create the local directory for non-Vercel development/self-hosting.
+if (process.env.VERCEL !== "1") {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
 
 const MIME_EXTENSIONS: Record<string, string[]> = {
   "image/jpeg": ["jpg", "jpeg"],
@@ -211,6 +215,9 @@ router.post(
       width = width ?? uploaded.width;
       height = height ?? uploaded.height;
     } else {
+      if (process.env.VERCEL === "1") {
+        throw new AppError(503, "Remote image storage is not configured on Vercel", "MEDIA_STORAGE_NOT_CONFIGURED");
+      }
       const storedName = `${crypto.randomUUID()}.${originalExt === "jpeg" ? "jpg" : originalExt}`;
       localFilePath = path.join(uploadDir, storedName);
       await fs.promises.writeFile(localFilePath, file.buffer, { flag: "wx" });
