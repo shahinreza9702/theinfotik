@@ -6,94 +6,86 @@ interface FeaturedStoriesProps {
   articles: ArticleListItem[];
 }
 
-export default function FeaturedStories({ articles = [] }: FeaturedStoriesProps) {
-  if (articles.length === 0) return null;
+const MAX_FEATURED_STORIES = 5;
 
-  const [lead, ...supporting] = articles;
+export default function FeaturedStories({ articles = [] }: FeaturedStoriesProps) {
+  const stories = articles.slice(0, MAX_FEATURED_STORIES);
+
+  if (stories.length === 0) return null;
 
   return (
-    <section className="featured-stories" aria-label="Featured stories">
+    <section className="featured-stories" aria-labelledby="featured-stories-heading">
       <div className="featured-stories__inner">
-        <h2 className="featured-stories__heading">
-          <span className="featured-stories__kicker">Featured</span>
-          Featured Stories
-        </h2>
+        <div className="featured-stories__head">
+          <h2 id="featured-stories-heading" className="featured-stories__heading">
+            <span className="featured-stories__kicker">Featured</span>
+            Featured Stories
+          </h2>
+          <Link className="featured-stories__more" href="/featured">
+            Show All
+            <span className="featured-stories__more-arrow" aria-hidden="true">
+              &rarr;
+            </span>
+          </Link>
+        </div>
 
-        {lead && (
-          <article className="featured__lead" aria-labelledby="featured-lead-heading">
-            <div className="featured__lead__media">
-              <Link className="featured__lead__link" href={`/${lead.slug}`}>
-                {lead.imageUrl || lead.coverImage?.url ? (
-                  <Image
-                    src={lead.imageUrl || lead.coverImage!.url}
-                    alt={lead.imageAlt || lead.title}
-                    width={720}
-                    height={480}
-                    priority
-                    sizes="(max-width: 768px) 100vw, 50vw"
-                  />
-                ) : (
-                  <Image src="/file.svg" alt="" aria-hidden="true" width={720} height={480} />
-                )}
-              </Link>
-              <span className="featured__lead__badge">{lead.category.name}</span>
-            </div>
-            <div className="featured__lead__body">
-              <h2 id="featured-lead-heading" className="featured__lead__title">
-                <Link href={`/${lead.slug}`}>{lead.title}</Link>
-              </h2>
-              {lead.excerpt && (
-                <p className="featured__lead__excerpt">{lead.excerpt}</p>
-              )}
-              <div className="featured__lead__meta">
-                <Link href={`/${lead.category.slug}`} className="featured__lead__category">
-                  {lead.category.name}
-                </Link>
-                <time className="featured__lead__time" dateTime={lead.publishedAt ?? undefined}>
-                  {timeAgo(lead.publishedAt ?? lead.createdAt)}
-                </time>
-                <span className="featured__lead__reading">
-                  {readingTime(lead.excerpt ?? undefined)} min read
-                </span>
-              </div>
-            </div>
-          </article>
-        )}
+        <div className="featured-stories__grid">
+          {stories.map((article) => {
+            const imageSrc = article.imageUrl || article.coverImage?.url;
+            const publishedAt = article.publishedAt ?? article.createdAt;
 
-        {supporting.length > 0 && (
-          <div className="featured__supporting">
-            {supporting.slice(0, 3).map((article) => (
-              <article key={article.id} className="featured__item">
-                <Link className="featured__item__link" href={`/${article.slug}`}>
-                  {article.imageUrl || article.coverImage?.url ? (
-                    <Image
-                      src={article.imageUrl || article.coverImage!.url}
-                      alt={article.imageAlt || article.title}
-                      width={320}
-                      height={213}
-                      sizes="(max-width: 768px) 100vw, 25vw"
-                    />
-                  ) : (
-                    <span className="featured__item__thumb media-fallback" role="img" aria-label={article.title}>
-                      <span className="media-fallback__label" aria-hidden="true">
-                        {article.category.name}
+            return (
+              <article key={article.id} className="featured-card">
+                <div className="featured-card__media">
+                  <Link
+                    className="featured-card__media-link"
+                    href={`/${article.slug}`}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  >
+                    {imageSrc ? (
+                      <Image
+                        src={imageSrc}
+                        alt={article.imageAlt || article.title}
+                        width={480}
+                        height={300}
+                        sizes="(max-width: 480px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                      />
+                    ) : (
+                      <span className="featured-card__placeholder media-fallback">
+                        <Image src="/file.svg" alt="" aria-hidden="true" width={40} height={40} />
+                        <span className="media-fallback__label" aria-hidden="true">
+                          {article.category.name}
+                        </span>
                       </span>
-                    </span>
+                    )}
+                  </Link>
+                  <Link
+                    className="featured-card__category"
+                    href={`/${article.category.slug}`}
+                  >
+                    {article.category.name}
+                  </Link>
+                </div>
+
+                <div className="featured-card__body">
+                  <h3 className="featured-card__title">
+                    <Link href={`/${article.slug}`}>{article.title}</Link>
+                  </h3>
+                  {article.excerpt && (
+                    <p className="featured-card__excerpt">{article.excerpt}</p>
                   )}
-                  <div className="featured__item__body">
-                    <span className="featured__item__category">{article.category.name}</span>
-                    <h3 className="featured__item__title">{article.title}</h3>
-                    <span className="featured__item__meta">
-                      <time dateTime={article.publishedAt ?? undefined}>
-                        {timeAgo(article.publishedAt ?? article.createdAt)}
-                      </time>
-                    </span>
+                  <div className="featured-card__meta">
+                    <time dateTime={article.publishedAt ?? undefined}>
+                      {timeAgo(publishedAt)}
+                    </time>
+                    <span>{readingTime(article.excerpt ?? undefined)} min read</span>
                   </div>
-                </Link>
+                </div>
               </article>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
       </div>
     </section>
   );

@@ -2,7 +2,7 @@ import { ArticleStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "../../database/prisma";
 import { AuthUser } from "../../types/express";
 import { AppError, conflict, forbidden, notFound } from "../../utils/errors";
-import { makeExcerpt, plainText, sanitizeRichText } from "../../utils/sanitize";
+import { makeExcerpt, plainText, sanitizeRichText, stripHtml } from "../../utils/sanitize";
 import { generateUniqueArticleSlug, slugify } from "../../utils/slug";
 
 export const articleInclude = {
@@ -41,6 +41,43 @@ export function mapArticleListItem(article: ArticleWithRelations) {
 
 function isStaff(user?: AuthUser | null): boolean {
   return Boolean(user && ([Role.EDITOR, Role.ADMIN, Role.SUPER_ADMIN] as Role[]).includes(user.role));
+}
+
+function detectVideoProvider(url: string | null | undefined): "youtube" | "vimeo" | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "youtu.be") {
+      const id = parsed.pathname.split("/").filter(Boolean)[0];
+      return id ? "youtube" : null;
+    }
+    if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+      const hasId =
+        Boolean(parsed.searchParams.get("v")) ||
+        /^\/(?:embed|shorts|live|v)\/[a-zA-Z0-9_-]+/.test(parsed.pathname);
+      return hasId ? "youtube" : null;
+    }
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      return /^\/(?:video\/)?\d+(?:\/|$)/.test(parsed.pathname) ? "vimeo" : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function requireVideoProvider(url: string | null | undefined): "youtube" | "vimeo" {
+  const provider = detectVideoProvider(url);
+  if (!provider) {
+    throw new AppError(
+      422,
+      "A valid YouTube or Vimeo video URL is required for video stories",
+      "VALIDATION_ERROR"
+    );
+  }
+  return provider;
 }
 
 export function canManageArticle(user: AuthUser | undefined, article: { authorId: string; status: ArticleStatus }): boolean {
@@ -133,7 +170,7 @@ export interface CreateArticleInput {
   title: string;
   slug?: string;
   excerpt?: string | null;
-  content: string;
+  content?: string;
   categoryId: string;
   coverImageId?: string | null;
   tags?: unknown[];
@@ -170,9 +207,19 @@ export async function createArticle(user: AuthUser, input: CreateArticleInput) {
     if (!media) throw new AppError(422, "Selected cover image does not exist", "VALIDATION_ERROR");
   }
 
-  const content = sanitizeRichText(input.content);
+  const contentType = input.contentType === "VIDEO" ? "VIDEO" : "ARTICLE";
+  const content = sanitizeRichText(input.content ?? "");
+  if (contentType === "ARTICLE" && stripHtml(content).length < 10) {
+    throw new AppError(422, "Article content must be at least 10 characters", "VALIDATION_ERROR");
+  }
+  const videoUrl = contentType === "VIDEO" ? input.videoUrl?.trim() || null : null;
+  const videoProvider = contentType === "VIDEO" ? requireVideoProvider(videoUrl) : null;
+  const videoTranscript =
+    contentType === "VIDEO" && input.videoTranscript ? plainText(input.videoTranscript) : null;
   const title = plainText(input.title);
-  const excerpt = input.excerpt ? plainText(input.excerpt) : makeExcerpt(content);
+  const excerpt = input.excerpt
+    ? plainText(input.excerpt)
+    : makeExcerpt(contentType === "VIDEO" ? videoTranscript ?? "" : content) || null;
   const publishedAt = status === ArticleStatus.PUBLISHED ? new Date() : null;
 
   return prisma.$transaction(async (tx) => {
@@ -197,14 +244,14 @@ export async function createArticle(user: AuthUser, input: CreateArticleInput) {
         isFeatured: input.isFeatured ?? false,
         isHero: input.isHero ?? false,
         isMagazine: input.isMagazine ?? false,
-        contentType: (input.contentType === "VIDEO" ? "VIDEO" : "ARTICLE") as any,
+        contentType: contentType as any,
         heroOrder: input.heroOrder ?? null,
         featuredOrder: input.featuredOrder ?? null,
         magazineOrder: input.magazineOrder ?? null,
-        videoUrl: input.videoUrl || null,
-        videoProvider: input.videoProvider || null,
-        videoDuration: input.videoDuration ?? null,
-        videoTranscript: input.videoTranscript || null,
+        videoUrl,
+        videoProvider,
+        videoDuration: contentType === "VIDEO" ? input.videoDuration ?? null : null,
+        videoTranscript,
         publishedAt,
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
@@ -234,14 +281,44 @@ export async function updateArticle(user: AuthUser, articleId: string, input: Up
 
   const data: Prisma.ArticleUpdateInput = {};
 
+  const sanitizedContent =
+    input.content !== undefined ? sanitizeRichText(input.content) : undefined;
+  const nextContentType = input.contentType ?? existing.contentType;
+  const nextContent = sanitizedContent ?? existing.content;
+  if (
+    (input.content !== undefined || input.contentType !== undefined) &&
+    nextContentType === "ARTICLE" &&
+    stripHtml(nextContent).length < 10
+  ) {
+    throw new AppError(422, "Article content must be at least 10 characters", "VALIDATION_ERROR");
+  }
+
+  const videoChanged = input.videoUrl !== undefined || input.contentType !== undefined;
+  const nextVideoUrl =
+    input.videoUrl !== undefined ? input.videoUrl?.trim() || null : existing.videoUrl;
+  const nextVideoProvider =
+    nextContentType === "VIDEO" && videoChanged ? requireVideoProvider(nextVideoUrl) : undefined;
+  const nextVideoTranscript =
+    input.videoTranscript !== undefined
+      ? input.videoTranscript
+        ? plainText(input.videoTranscript)
+        : null
+      : existing.videoTranscript;
+
   if (input.title !== undefined) data.title = plainText(input.title);
-  if (input.content !== undefined) {
-    data.content = sanitizeRichText(input.content);
+  if (sanitizedContent !== undefined) {
+    data.content = sanitizedContent;
     if (input.excerpt === undefined && !existing.excerpt) {
-      data.excerpt = makeExcerpt(data.content as string);
+      data.excerpt = makeExcerpt(sanitizedContent) || null;
     }
   }
-  if (input.excerpt !== undefined) data.excerpt = input.excerpt ? plainText(input.excerpt) : makeExcerpt((data.content as string) ?? existing.content);
+  if (input.excerpt !== undefined) {
+    const excerptSource =
+      nextContentType === "VIDEO"
+        ? nextVideoTranscript ?? ""
+        : (data.content as string | undefined) ?? nextContent;
+    data.excerpt = input.excerpt ? plainText(input.excerpt) : makeExcerpt(excerptSource) || null;
+  }
   if (input.seoTitle !== undefined) data.seoTitle = input.seoTitle ? plainText(input.seoTitle) : null;
   if (input.seoDescription !== undefined) data.seoDescription = input.seoDescription ? plainText(input.seoDescription) : null;
   if (input.canonicalUrl !== undefined) data.canonicalUrl = input.canonicalUrl || null;
@@ -253,10 +330,19 @@ export async function updateArticle(user: AuthUser, articleId: string, input: Up
   if (input.heroOrder !== undefined) data.heroOrder = input.heroOrder ?? null;
   if (input.featuredOrder !== undefined) data.featuredOrder = input.featuredOrder ?? null;
   if (input.magazineOrder !== undefined) data.magazineOrder = input.magazineOrder ?? null;
-  if (input.videoUrl !== undefined) data.videoUrl = input.videoUrl || null;
-  if (input.videoProvider !== undefined) data.videoProvider = input.videoProvider || null;
-  if (input.videoDuration !== undefined) data.videoDuration = input.videoDuration ?? null;
-  if (input.videoTranscript !== undefined) data.videoTranscript = input.videoTranscript || null;
+  if (nextContentType === "VIDEO") {
+    if (videoChanged) {
+      data.videoUrl = nextVideoUrl ?? null;
+      data.videoProvider = nextVideoProvider ?? null;
+    }
+    if (input.videoDuration !== undefined) data.videoDuration = input.videoDuration ?? null;
+    if (input.videoTranscript !== undefined) data.videoTranscript = nextVideoTranscript;
+  } else if (input.contentType === "ARTICLE") {
+    data.videoUrl = null;
+    data.videoProvider = null;
+    data.videoDuration = null;
+    data.videoTranscript = null;
+  }
   if (input.categoryId !== undefined) data.category = { connect: { id: input.categoryId } };
   if (input.coverImageId !== undefined) {
     data.coverImage = input.coverImageId ? { connect: { id: input.coverImageId } } : { disconnect: true };

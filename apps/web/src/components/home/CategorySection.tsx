@@ -3,7 +3,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import * as React from "react";
-import { getArticles, type ArticleListItem } from "@/lib/api";
+import {
+  getArticles,
+  readingTime,
+  timeAgo,
+  type ArticleListItem,
+} from "@/lib/api";
 
 interface CategorySectionProps {
   section: {
@@ -14,6 +19,41 @@ interface CategorySectionProps {
     layoutStyle: "grid" | "list" | "lead";
     contentType: "ARTICLE" | "VIDEO" | null;
   };
+}
+
+function Media({
+  article,
+  width,
+  height,
+  sizes,
+}: {
+  article: ArticleListItem;
+  width: number;
+  height: number;
+  sizes: string;
+}) {
+  const imageSrc = article.imageUrl || article.coverImage?.url;
+
+  if (imageSrc) {
+    return (
+      <Image
+        src={imageSrc}
+        alt={article.imageAlt || article.title}
+        width={width}
+        height={height}
+        sizes={sizes}
+      />
+    );
+  }
+
+  return (
+    <span className="media-fallback" role="img" aria-label={article.title}>
+      <Image src="/file.svg" alt="" aria-hidden="true" width={28} height={28} />
+      <span className="media-fallback__label" aria-hidden="true">
+        {article.category.name}
+      </span>
+    </span>
+  );
 }
 
 export default function CategorySection({ section }: CategorySectionProps) {
@@ -46,65 +86,84 @@ export default function CategorySection({ section }: CategorySectionProps) {
   if (articles.length === 0) return null;
 
   const isLead = section.layoutStyle === "lead";
+  const leadArticle = articles[0];
 
   return (
-    <section className="category-section" aria-labelledby={`section-${section.id}`}>
+    <section
+      className={`category-section category-section--${section.layoutStyle}`}
+      aria-labelledby={`section-${section.id}`}
+    >
       <div className="category-section__inner">
         <div className="category-section__header">
-          <h2 className="category-section__title">
+          <h2 id={`section-${section.id}`} className="category-section__title">
             <Link href={`/${section.category.slug}`}>{section.title}</Link>
           </h2>
           <Link href={`/${section.category.slug}`} className="category-section__view-all">
-            View all <span className="category-section__view-all__arrow">→</span>
+            View all
+            <span className="category-section__view-all__arrow" aria-hidden="true">
+              &rarr;
+            </span>
           </Link>
         </div>
 
-        {isLead && articles.length > 0 && (
+        {isLead && (
           <div className="category-section__lead">
-            <article className="category-section__lead__item">
-              <Link className="category-section__lead__link" href={`/${articles[0].slug}`}>
-                {articles[0].imageUrl || articles[0].coverImage?.url ? (
-                  <Image
-                    src={articles[0].imageUrl || articles[0].coverImage!.url}
-                    alt={articles[0].imageAlt || articles[0].title}
-                    width={520}
-                    height={346}
-                    sizes="(max-width: 768px) 100vw, 40vw"
+            <article className="category-card category-card--lead">
+              <div className="category-card__media">
+                <Link
+                  className="category-card__media-link"
+                  href={`/${leadArticle.slug}`}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                >
+                  <Media
+                    article={leadArticle}
+                    width={720}
+                    height={405}
+                    sizes="(max-width: 900px) 100vw, 55vw"
                   />
-                ) : (
-                  <span className="category-section__lead__thumb media-fallback" role="img" aria-label={articles[0].title}>
-                    <span className="media-fallback__label" aria-hidden="true">{articles[0].category.name}</span>
-                  </span>
+                </Link>
+                <Link
+                  className="category-card__badge"
+                  href={`/${leadArticle.category.slug}`}
+                >
+                  {leadArticle.category.name}
+                </Link>
+              </div>
+              <div className="category-card__body">
+                <h3 className="category-card__title">
+                  <Link href={`/${leadArticle.slug}`}>{leadArticle.title}</Link>
+                </h3>
+                {leadArticle.excerpt && (
+                  <p className="category-card__excerpt">{leadArticle.excerpt}</p>
                 )}
-                <span className="category-section__lead__badge">{articles[0].category.name}</span>
-                <h3 className="category-section__lead__title">{articles[0].title}</h3>
-                <time className="category-section__lead__time" dateTime={articles[0].publishedAt ?? undefined}>
-                  {articles[0].publishedAt ? new Date(articles[0].publishedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}
-                </time>
-              </Link>
+                <div className="category-card__meta">
+                  <time dateTime={leadArticle.publishedAt ?? undefined}>
+                    {timeAgo(leadArticle.publishedAt ?? leadArticle.createdAt)}
+                  </time>
+                  <span>{readingTime(leadArticle.excerpt ?? undefined)} min read</span>
+                </div>
+              </div>
             </article>
-            <div className="category-section__supporting">
+
+            <div className="category-section__lead-list">
               {articles.slice(1, 5).map((article) => (
-                <article key={article.id} className="category-section__supporting__item">
-                  <Link className="category-section__supporting__link" href={`/${article.slug}`}>
-                    <div className="category-section__supporting__thumb">
-                      {article.imageUrl || article.coverImage?.url ? (
-                        <Image
-                          src={article.imageUrl || article.coverImage!.url}
-                          alt={article.imageAlt || article.title}
-                          width={160}
-                          height={106}
-                        />
-                      ) : (
-                        <span className="category-section__supporting__thumb media-fallback" role="img" aria-label={article.title}>
-                          <span className="media-fallback__label" aria-hidden="true">{article.category.name}</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="category-section__supporting__body">
-                      <span className="category-section__supporting__category">{article.category.name}</span>
-                      <h4 className="category-section__supporting__title">{article.title}</h4>
-                    </div>
+                <article key={article.id} className="category-lead-row">
+                  <Link className="category-lead-row__link" href={`/${article.slug}`}>
+                    <span className="category-lead-row__media">
+                      <Media
+                        article={article}
+                        width={240}
+                        height={160}
+                        sizes="120px"
+                      />
+                    </span>
+                    <span className="category-lead-row__body">
+                      <span className="category-lead-row__category">
+                        {article.category.name}
+                      </span>
+                      <span className="category-lead-row__title">{article.title}</span>
+                    </span>
                   </Link>
                 </article>
               ))}
@@ -114,24 +173,34 @@ export default function CategorySection({ section }: CategorySectionProps) {
 
         {!isLead && section.layoutStyle === "list" && (
           <div className="category-section__list">
-            {articles.map((article) => (
-              <article key={article.id} className="category-section__list__item">
-                <Link className="category-section__list__link" href={`/${article.slug}`}>
-                  {article.imageUrl || article.coverImage?.url ? (
-                    <Image
-                      src={article.imageUrl || article.coverImage!.url}
-                      alt={article.imageAlt || article.title}
-                      width={120}
-                      height={80}
+            {articles.map((article, index) => (
+              <article key={article.id} className="category-list__item">
+                <Link className="category-list__link" href={`/${article.slug}`}>
+                  <span className="category-list__rank" aria-hidden="true">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="category-list__media">
+                    <Media
+                      article={article}
+                      width={360}
+                      height={240}
+                      sizes="(max-width: 600px) 104px, 160px"
                     />
-                  ) : (
-                    <span className="category-section__list__thumb media-fallback" role="img" aria-label={article.title}>
-                      <span className="media-fallback__label" aria-hidden="true">{article.category.name}</span>
+                  </span>
+                  <div className="category-list__body">
+                    <span className="category-list__eyebrow">
+                      {article.category.name}
                     </span>
-                  )}
-                  <div className="category-section__list__body">
-                    <span className="category-section__list__category">{article.category.name}</span>
-                    <h4 className="category-section__list__title">{article.title}</h4>
+                    <h3 className="category-list__title">{article.title}</h3>
+                    {article.excerpt && (
+                      <p className="category-list__excerpt">{article.excerpt}</p>
+                    )}
+                    <div className="category-list__meta">
+                      <time dateTime={article.publishedAt ?? undefined}>
+                        {timeAgo(article.publishedAt ?? article.createdAt)}
+                      </time>
+                      <span>{readingTime(article.excerpt ?? undefined)} min read</span>
+                    </div>
                   </div>
                 </Link>
               </article>
@@ -142,25 +211,42 @@ export default function CategorySection({ section }: CategorySectionProps) {
         {!isLead && section.layoutStyle === "grid" && (
           <div className="category-section__grid">
             {articles.map((article) => (
-              <article key={article.id} className="category-section__grid__item">
-                <Link className="category-section__grid__link" href={`/${article.slug}`}>
-                  {article.imageUrl || article.coverImage?.url ? (
-                    <Image
-                      src={article.imageUrl || article.coverImage!.url}
-                      alt={article.imageAlt || article.title}
-                      width={240}
-                      height={160}
+              <article key={article.id} className="category-card">
+                <div className="category-card__media">
+                  <Link
+                    className="category-card__media-link"
+                    href={`/${article.slug}`}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  >
+                    <Media
+                      article={article}
+                      width={480}
+                      height={300}
+                      sizes="(max-width: 600px) 100vw, (max-width: 1024px) 50vw, 33vw"
                     />
-                  ) : (
-                    <span className="category-section__grid__thumb media-fallback" role="img" aria-label={article.title}>
-                      <span className="media-fallback__label" aria-hidden="true">{article.category.name}</span>
-                    </span>
+                  </Link>
+                  <Link
+                    className="category-card__badge"
+                    href={`/${article.category.slug}`}
+                  >
+                    {article.category.name}
+                  </Link>
+                </div>
+                <div className="category-card__body">
+                  <h3 className="category-card__title">
+                    <Link href={`/${article.slug}`}>{article.title}</Link>
+                  </h3>
+                  {article.excerpt && (
+                    <p className="category-card__excerpt">{article.excerpt}</p>
                   )}
-                  <div className="category-section__grid__body">
-                    <span className="category-section__grid__category">{article.category.name}</span>
-                    <h4 className="category-section__grid__title">{article.title}</h4>
+                  <div className="category-card__meta">
+                    <time dateTime={article.publishedAt ?? undefined}>
+                      {timeAgo(article.publishedAt ?? article.createdAt)}
+                    </time>
+                    <span>{readingTime(article.excerpt ?? undefined)} min read</span>
                   </div>
-                </Link>
+                </div>
               </article>
             ))}
           </div>

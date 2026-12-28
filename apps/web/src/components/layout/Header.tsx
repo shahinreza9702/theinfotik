@@ -7,16 +7,13 @@ const Header = () => {
     return (
         <>
             <header className="site-header">
-                <div className="container">
-                    {/* <!-- Logo --> */}
-                    <Link href="/" className="brand">
+                <div className="container site-header__inner">
+                    <Link href="/" className="brand" aria-label="The Infotik home">
                         <span className="brand__mark">
                             <BrandMark />
                         </span>
                         <span className="brand__text">
-                            <span className="brand__name">
-                                The Infotik
-                            </span>
+                            <span className="brand__name">The Infotik</span>
                             <span className="brand__tagline">
                                 Your source of information
                             </span>

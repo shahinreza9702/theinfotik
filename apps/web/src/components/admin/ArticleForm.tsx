@@ -51,53 +51,74 @@ import {
   isStaffRole,
   transitionActionLabel,
 } from "@/lib/admin";
+import { detectVideoProvider, isValidVideoUrl } from "@/lib/video";
 import { cn } from "@/lib/utils";
 
-const articleSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(3, "Title must be at least 3 characters.")
-    .max(200, "Title must be 200 characters or fewer."),
-  slug: z.string().trim().max(150, "Slug must be 150 characters or fewer."),
-  excerpt: z.string().trim().max(600, "Excerpt must be 600 characters or fewer."),
-  categoryId: z.string().min(1, "Choose a category."),
-  content: z
-    .string()
-    .refine(
-      (html) =>
-        html
-          .replace(/<[^>]*>/g, " ")
-          .replace(/&nbsp;/g, " ")
-          .replace(/&amp;/g, "&")
-          .trim().length >= 10,
-      "Write at least 10 characters of article content."
-    ),
-  seoTitle: z.string().trim().max(120, "SEO title must be 120 characters or fewer."),
-  seoDescription: z.string().trim().max(220, "SEO description must be 220 characters or fewer."),
-  canonicalUrl: z
-    .string()
-    .trim()
-    .max(500, "Canonical URL is too long.")
-    .refine((value) => {
-      if (!value) return true;
-      try {
-        const url = new URL(value);
-        return url.protocol === "http:" || url.protocol === "https:";
-      } catch {
-        return false;
+const articleSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(3, "Title must be at least 3 characters.")
+      .max(200, "Title must be 200 characters or fewer."),
+    slug: z.string().trim().max(150, "Slug must be 150 characters or fewer."),
+    excerpt: z.string().trim().max(600, "Excerpt must be 600 characters or fewer."),
+    categoryId: z.string().min(1, "Choose a category."),
+    content: z.string().max(300_000),
+    seoTitle: z.string().trim().max(120, "SEO title must be 120 characters or fewer."),
+    seoDescription: z.string().trim().max(220, "SEO description must be 220 characters or fewer."),
+    canonicalUrl: z
+      .string()
+      .trim()
+      .max(500, "Canonical URL is too long.")
+      .refine((value) => {
+        if (!value) return true;
+        try {
+          const url = new URL(value);
+          return url.protocol === "http:" || url.protocol === "https:";
+        } catch {
+          return false;
+        }
+      }, "Enter a valid http(s) URL or leave this blank."),
+    tags: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string().optional() })),
+    isFeatured: z.boolean(),
+    isHero: z.boolean(),
+    contentType: z.enum(["ARTICLE", "VIDEO"]),
+    videoUrl: z.string().trim().max(500, "Video URL is too long.").nullable().optional(),
+    videoProvider: z.string().trim().max(50).nullable().optional(),
+    videoDuration: z
+      .number()
+      .int("Duration must be a whole number of seconds.")
+      .nonnegative("Duration cannot be negative.")
+      .nullable()
+      .optional(),
+    videoTranscript: z.string().trim().max(10_000).nullable().optional(),
+  })
+  .superRefine((values, ctx) => {
+    if (values.contentType === "ARTICLE") {
+      const plainText = values.content
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/&amp;/g, "&")
+        .trim();
+      if (plainText.length < 10) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["content"],
+          message: "Write at least 10 characters of article content.",
+        });
       }
-    }, "Enter a valid http(s) URL or leave this blank."),
-  tags: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string().optional() })),
-  isFeatured: z.boolean(),
-  isHero: z.boolean(),
-  isMagazine: z.boolean(),
-  contentType: z.enum(["ARTICLE", "VIDEO"]),
-  videoUrl: z.string().trim().max(500).nullable().optional(),
-  videoProvider: z.string().trim().max(50).nullable().optional(),
-  videoDuration: z.number().int().nonnegative().nullable().optional(),
-  videoTranscript: z.string().trim().max(10_000).nullable().optional(),
-});
+      return;
+    }
+
+    if (!values.videoUrl || !isValidVideoUrl(values.videoUrl)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["videoUrl"],
+        message: "Enter a valid YouTube or Vimeo video URL.",
+      });
+    }
+  });
 
 type ArticleFormValues = z.infer<typeof articleSchema>;
 
@@ -181,6 +202,7 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
     setValue,
     getValues,
     setError,
+    clearErrors,
     formState: { errors },
   } = useForm<ArticleFormValues>({
     resolver: zodResolver(articleSchema),
@@ -197,7 +219,6 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
       tags: [],
       isFeatured: false,
       isHero: false,
-      isMagazine: false,
       contentType: "ARTICLE",
       videoUrl: "",
       videoProvider: "",
@@ -209,6 +230,20 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
   const titleValue = useWatch({ control, name: "title" });
   const contentValue = useWatch({ control, name: "content" });
   const excerptValue = useWatch({ control, name: "excerpt" });
+  const contentTypeValue = useWatch({ control, name: "contentType" });
+  const videoUrlValue = useWatch({ control, name: "videoUrl" }) ?? "";
+  const videoTranscriptValue = useWatch({ control, name: "videoTranscript" }) ?? "";
+
+  React.useEffect(() => {
+    if (contentTypeValue === "VIDEO") clearErrors("content");
+    else clearErrors("videoUrl");
+  }, [contentTypeValue, clearErrors]);
+
+  React.useEffect(() => {
+    if (contentTypeValue !== "VIDEO") return;
+    const detected = detectVideoProvider(videoUrlValue);
+    if (detected) setValue("videoProvider", detected);
+  }, [contentTypeValue, videoUrlValue, setValue]);
 
   const selectedImage = React.useMemo(
     () => getSelectedArticleImage(contentValue ?? "", selectedImageId),
@@ -250,7 +285,6 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
             tags: article.tags.map((tag) => ({ id: tag.id, name: tag.name, slug: tag.slug })),
             isFeatured: Boolean(article.isFeatured),
             isHero: Boolean(article.isHero),
-            isMagazine: Boolean(article.isMagazine),
             contentType: article.contentType === "VIDEO" ? "VIDEO" : "ARTICLE",
             videoUrl: article.videoUrl ?? "",
             videoProvider: article.videoProvider ?? "",
@@ -285,7 +319,6 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           tags: [],
           isFeatured: false,
           isHero: false,
-          isMagazine: false,
           contentType: "ARTICLE",
           videoUrl: "",
           videoProvider: "",
@@ -445,11 +478,9 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           canonicalUrl: values.canonicalUrl || null,
           isFeatured: values.isFeatured,
           isHero: values.isHero,
-          isMagazine: values.isMagazine,
           contentType: values.contentType,
           heroOrder: null,
           featuredOrder: null,
-          magazineOrder: null,
           videoUrl: values.contentType === "VIDEO" ? (values.videoUrl || null) : null,
           videoProvider: values.contentType === "VIDEO" ? (values.videoProvider || null) : null,
           videoDuration: values.contentType === "VIDEO" ? values.videoDuration : null,
@@ -496,7 +527,6 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           tags: updated.tags.map((tag) => ({ id: tag.id, name: tag.name, slug: tag.slug })),
           isFeatured: Boolean(updated.isFeatured),
           isHero: Boolean(updated.isHero),
-          isMagazine: Boolean(updated.isMagazine),
           contentType: updated.contentType === "VIDEO" ? "VIDEO" : "ARTICLE",
           videoUrl: updated.videoUrl ?? "",
           videoProvider: updated.videoProvider ?? "",
@@ -683,7 +713,11 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
                   {...register("excerpt")}
                 />
                 <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span>Leave blank to generate an excerpt from the content.</span>
+                  <span>
+                    {contentTypeValue === "VIDEO"
+                      ? "Shown on video cards and above the player."
+                      : "Leave blank to generate an excerpt from the content."}
+                  </span>
                   <span>{(excerptValue ?? "").length}/600</span>
                 </div>
                 <FieldError message={errors.excerpt?.message} />
@@ -721,33 +755,125 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
                   <option value="VIDEO">Video</option>
                 </Select>
                 <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-                  Articles use the rich-text editor. Videos use an external video URL (YouTube or Vimeo).
+                  Articles use the rich-text editor. Video stories swap the editor for video fields and play
+                  through YouTube or Vimeo.
                 </p>
               </div>
             </div>
           </FormSection>
 
-          <FormSection
-            title="Article content"
-            description="Use the toolbar to format text or insert images. Images are stored with the article."
-          >
-            <Controller
-              control={control}
-              name="content"
-              render={({ field }) => (
-                <RichTextEditor
-                  value={field.value}
-                  onChange={field.onChange}
-                  selectedImageId={selectedImageId}
-                  onSelectImage={handleSelectImage}
-                  error={Boolean(errors.content)}
-                  disabled={saving}
-                  aria-label="Article content"
-                />
-              )}
-            />
-            <FieldError message={errors.content?.message} />
-          </FormSection>
+          {contentTypeValue === "VIDEO" ? (
+            <FormSection
+              title="Video content"
+              description="Paste a YouTube or Vimeo link. Video stories show the player and optional transcript instead of a rich-text article body."
+            >
+              <div className="space-y-5">
+                <div>
+                  <Label htmlFor="videoUrl" className="mb-1.5 inline-block">
+                    Video URL <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="videoUrl"
+                    type="url"
+                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
+                    aria-invalid={errors.videoUrl ? true : undefined}
+                    {...register("videoUrl")}
+                  />
+                  <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                    YouTube and Vimeo links are supported, including share, Shorts and embed URLs.
+                  </p>
+                  <FieldError message={errors.videoUrl?.message} />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="videoProvider" className="mb-1.5 inline-block">
+                      Provider
+                    </Label>
+                    <Select id="videoProvider" {...register("videoProvider")}>
+                      <option value="">Auto-detect</option>
+                      <option value="youtube">YouTube</option>
+                      <option value="vimeo">Vimeo</option>
+                    </Select>
+                    <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                      Leave on auto-detect unless the link is not recognized.
+                    </p>
+                  </div>
+                  <div>
+                    <Label htmlFor="videoDuration" className="mb-1.5 inline-block">
+                      Duration (seconds)
+                    </Label>
+                    <Input
+                      id="videoDuration"
+                      type="number"
+                      min="1"
+                      placeholder="120"
+                      aria-invalid={errors.videoDuration ? true : undefined}
+                      {...register("videoDuration", {
+                        setValueAs: (value) => {
+                          if (value === "" || value === null || value === undefined) return null;
+                          const parsed = Number(value);
+                          return Number.isFinite(parsed) ? parsed : null;
+                        },
+                      })}
+                    />
+                    <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                      Optional. Shown as a badge on video cards.
+                    </p>
+                    <FieldError message={errors.videoDuration?.message} />
+                  </div>
+                </div>
+
+                <div>
+                  <Label htmlFor="videoTranscript" className="mb-1.5 inline-block">
+                    Transcript
+                  </Label>
+                  <Textarea
+                    id="videoTranscript"
+                    rows={6}
+                    maxLength={10000}
+                    placeholder="Paste the optional transcript or captions"
+                    aria-invalid={errors.videoTranscript ? true : undefined}
+                    {...register("videoTranscript")}
+                  />
+                  <div className="mt-1 flex items-start justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span>Optional. Shown below the player and improves accessibility and search indexing.</span>
+                    <span className="shrink-0">{videoTranscriptValue.length}/10000</span>
+                  </div>
+                  <FieldError message={errors.videoTranscript?.message} />
+                </div>
+
+                <div className="rounded-xl border border-dashed border-border bg-muted/30 p-4 text-xs leading-5 text-muted-foreground">
+                  <strong className="font-semibold text-foreground">Thumbnail:</strong> use the{" "}
+                  <span className="font-medium text-foreground">Cover image</span> panel to upload or pick
+                  a 16:9 image. Video cards use this cover and fall back to a category placeholder when
+                  none is set.
+                </div>
+              </div>
+            </FormSection>
+          ) : (
+            <FormSection
+              title="Article content"
+              description="Use the toolbar to format text or insert images. Images are stored with the article."
+            >
+              <Controller
+                control={control}
+                name="content"
+                render={({ field }) => (
+                  <RichTextEditor
+                    value={field.value}
+                    onChange={field.onChange}
+                    selectedImageId={selectedImageId}
+                    onSelectImage={handleSelectImage}
+                    error={Boolean(errors.content)}
+                    disabled={saving}
+                    aria-label="Article content"
+                  />
+                )}
+              />
+              <FieldError message={errors.content?.message} />
+            </FormSection>
+          )}
 
           <FormSection
             title="Search appearance"
@@ -803,8 +929,7 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
             <h2 className="text-base font-semibold text-foreground">Editorial placement</h2>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              Control where this story appears on the homepage. Each placement is independent — a story can be in
-              Hero, Featured and Magazine at the same time.
+              Control where this story appears on the homepage. Hero and Featured are independent placements.
             </p>
             <div className="space-y-3">
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40">
@@ -833,121 +958,47 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
                   </small>
                 </span>
               </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-3 text-sm transition-colors hover:border-primary/40">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                  {...register("isMagazine")}
-                />
-                <span className="min-w-0">
-                  <strong className="block text-sm font-medium text-foreground">Show in Magazine</strong>
-                  <small className="mt-0.5 block text-xs leading-4 text-muted-foreground">
-                    Display in the &ldquo;From the Magazine&rdquo; carousel.
-                  </small>
-                </span>
-              </label>
             </div>
+            <p className="mt-3 rounded-xl border border-dashed border-border bg-muted/30 p-3 text-[11px] leading-4 text-muted-foreground">
+              <strong className="font-semibold text-foreground">From the Magazine</strong> is automatic: it shows
+              the five most-read stories published this month, so no manual placement is needed.
+            </p>
           </section>
 
-          {getValues("contentType") === "VIDEO" && (
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-              <h2 className="text-base font-semibold text-foreground">Video settings</h2>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Add a YouTube or Vimeo video URL. The thumbnail, duration and transcript are optional.
-              </p>
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="videoUrl" className="mb-1.5 inline-block">
-                    Video URL <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="videoUrl"
-                    placeholder="https://www.youtube.com/watch?v=... or https://vimeo.com/..."
-                    aria-invalid={errors.videoUrl ? true : undefined}
-                    {...register("videoUrl")}
-                  />
-                  <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-                    Only YouTube and Vimeo URLs are supported.
-                  </p>
-                  <FieldError message={errors.videoUrl?.message} />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div>
-                    <Label htmlFor="videoProvider" className="mb-1.5 inline-block">
-                      Provider
-                    </Label>
-                    <Select id="videoProvider" {...register("videoProvider")}>
-                      <option value="">Auto-detect</option>
-                      <option value="youtube">YouTube</option>
-                      <option value="vimeo">Vimeo</option>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label htmlFor="videoDuration" className="mb-1.5 inline-block">
-                      Duration (seconds)
-                    </Label>
-                    <Input
-                      id="videoDuration"
-                      type="number"
-                      min="1"
-                      placeholder="120"
-                      aria-invalid={errors.videoDuration ? true : undefined}
-                      {...register("videoDuration")}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="videoTranscript" className="mb-1.5 inline-block">
-                    Transcript
-                  </Label>
-                  <Textarea
-                    id="videoTranscript"
-                    rows={4}
-                    maxLength={10000}
-                    placeholder="Optional transcript or captions for accessibility and SEO"
-                    {...register("videoTranscript")}
-                  />
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                    <span>Optional. Improves accessibility and search indexing.</span>
-                    <span>{(getValues("videoTranscript") ?? "").length}/10000</span>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <h2 className="text-base font-semibold text-foreground">
+              {mode === "create" ? "Publishing" : "Workflow"}
+            </h2>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              {mode === "create"
+                ? "Choose how the new story enters the editorial workflow."
+                : "Status updates are separate from content edits and are recorded in the audit log."}
+            </p>
             {mode === "create" ? (
-              <>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Choose how the new story enters the editorial workflow.
+              <div className="mt-4">
+                <Label htmlFor="create-status" className="mb-1.5 inline-block">
+                  Status
+                </Label>
+                <Select
+                  id="create-status"
+                  value={createStatus}
+                  onChange={(event) => setCreateStatus(event.target.value as ArticleStatus)}
+                  disabled={saving}
+                >
+                  {createStatusOptions.map((status) => (
+                    <option key={status} value={status}>
+                      {ARTICLE_STATUS_LABELS[status]}
+                    </option>
+                  ))}
+                </Select>
+                <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
+                  {isStaffRole(user.role)
+                    ? "Publishing now makes the story live immediately."
+                    : "Authors can save drafts or submit them for editorial review."}
                 </p>
-                <div className="mt-4">
-                  <Label htmlFor="create-status" className="mb-1.5 inline-block">
-                    Status
-                  </Label>
-                  <Select
-                    id="create-status"
-                    value={createStatus}
-                    onChange={(event) => setCreateStatus(event.target.value as ArticleStatus)}
-                    disabled={saving}
-                  >
-                    {createStatusOptions.map((status) => (
-                      <option key={status} value={status}>
-                        {ARTICLE_STATUS_LABELS[status]}
-                      </option>
-                    ))}
-                  </Select>
-                  <p className="mt-1.5 text-[11px] leading-4 text-muted-foreground">
-                    {isStaffRole(user.role)
-                      ? "Publishing now makes the article live immediately."
-                      : "Authors can save drafts or submit them for editorial review."}
-                  </p>
-                </div>
-              </>
+              </div>
             ) : (
               <>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Status updates are separate from content edits and are recorded in the audit log.
-                </p>
                 <div className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-border bg-background p-3">
                   <div>
                     <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -1007,6 +1058,7 @@ export function ArticleForm({ mode, articleId }: ArticleFormProps) {
                 )}
               </>
             )}
+          </section>
 
           <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
             <h2 className="text-base font-semibold text-foreground">Tags</h2>

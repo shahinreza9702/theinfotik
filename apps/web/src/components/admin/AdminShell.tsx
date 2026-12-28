@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu as MenuIcon,
   MessageSquare,
   Moon,
@@ -85,6 +86,13 @@ const NAV: NavItem[] = [
     section: "Content",
   },
   {
+    href: "/admin/advertisements",
+    label: "Advertisements",
+    icon: Megaphone,
+    roles: ["SUPER_ADMIN", "ADMIN"],
+    section: "Content",
+  },
+  {
     href: "/admin/tags",
     label: "Tags",
     icon: Tags,
@@ -142,6 +150,7 @@ const ROUTE_LABELS: Record<string, string> = {
   articles: "Articles",
   categories: "Categories",
   "homepage-sections": "Homepage sections",
+  advertisements: "Advertisements",
   tags: "Tags",
   media: "Media Library",
   comments: "Comments",
@@ -161,6 +170,23 @@ function navItemForPath(pathname: string): NavItem | undefined {
   return NAV.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
 }
 
+function singularForGroup(group: string): string {
+  switch (group) {
+    case "articles":
+      return "Article";
+    case "categories":
+      return "Category";
+    case "homepage-sections":
+      return "Homepage section";
+    case "advertisements":
+      return "Advertisement";
+    case "tags":
+      return "Tag";
+    default:
+      return "User";
+  }
+}
+
 function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] {
   const parts = pathname.split("/").filter(Boolean);
   const crumbs: { label: string; href?: string }[] = [{ label: "Admin", href: "/admin/dashboard" }];
@@ -171,11 +197,9 @@ function buildBreadcrumbs(pathname: string): { label: string; href?: string }[] 
       group = part;
       crumbs.push({ label: ROUTE_LABELS[part], href: `/admin/${part}` });
     } else if (part === "new") {
-      const singular = group === "articles" ? "Article" : group === "categories" ? "Category" : "Tag";
-      crumbs.push({ label: `New ${singular}` });
+      crumbs.push({ label: `New ${singularForGroup(group)}` });
     } else if (part === "edit") {
-      const singular = group === "articles" ? "Article" : group === "categories" ? "Category" : group === "tags" ? "Tag" : "User";
-      crumbs.push({ label: `Edit ${singular}` });
+      crumbs.push({ label: `Edit ${singularForGroup(group)}` });
     } else if (part === "preview") {
       crumbs.push({ label: "Preview" });
     } else if (!/^[a-f0-9]{24}$/i.test(part)) {

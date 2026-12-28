@@ -88,13 +88,14 @@ export default function HomeSpotlight({ latest, magazine, trending }: HomeSpotli
             <h2 id="from-magazine-heading" className="panel__title">
               From the Magazine
             </h2>
+            <span className="panel__note">Top 5 this month</span>
           </div>
 
           {magazine.length > 0 ? (
             <MagazineCarousel articles={magazine} />
           ) : (
             <p className="panel__empty">
-              Featured magazine stories will appear here as they are published.
+              This month&apos;s most-read stories will appear here as they are published.
             </p>
           )}
         </section>

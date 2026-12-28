@@ -1,85 +1,113 @@
-"use client";
-
-import Link from "next/link";
 import Image from "next/image";
-import * as React from "react";
-import { getArticles, type ArticleListItem, timeAgo } from "@/lib/api";
+import Link from "next/link";
+import { ArticleListItem, timeAgo } from "@/lib/api";
+import { formatVideoDuration } from "@/lib/video";
 
 interface LatestVideosProps {
+  articles?: ArticleListItem[];
   limit?: number;
 }
 
-export default function LatestVideos({ limit = 6 }: LatestVideosProps) {
-  const [articles, setArticles] = React.useState<ArticleListItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+function VideoThumb({ article }: { article: ArticleListItem }) {
+  const src = article.imageUrl || article.coverImage?.url;
 
-  React.useEffect(() => {
-    let active = true;
-    getArticles({ contentType: "VIDEO", limit, sort: "latest" })
-      .then(({ articles }) => {
-        if (active) {
-          setArticles(articles);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [limit]);
-
-  if (loading) return null;
-  if (articles.length === 0) return null;
+  if (src) {
+    return (
+      <Image
+        src={src}
+        alt={article.imageAlt || article.title}
+        width={480}
+        height={270}
+        sizes="(max-width: 600px) 100vw, (max-width: 1024px) 50vw, 33vw"
+      />
+    );
+  }
 
   return (
-    <section className="latest-videos" aria-label="Latest videos">
-      <div className="latest-videos__inner">
-        <div className="latest-videos__header">
-          <h2 className="latest-videos__title">
-            <span className="latest-videos__kicker">Video</span>
+    <span className="media-fallback video-tile__placeholder" role="img" aria-label={article.title}>
+      <Image src="/file.svg" alt="" aria-hidden="true" width={36} height={36} />
+      <span className="media-fallback__label" aria-hidden="true">
+        {article.category.name}
+      </span>
+    </span>
+  );
+}
+
+export default function LatestVideos({ articles = [], limit = 6 }: LatestVideosProps) {
+  const videos = articles
+    .filter((article) => article.contentType === "VIDEO")
+    .slice(0, limit);
+
+  if (videos.length === 0) return null;
+
+  return (
+    <section className="video-section" aria-labelledby="latest-videos-heading">
+      <div className="video-section__inner">
+        <div className="video-section__header">
+          <h2 id="latest-videos-heading" className="video-section__title">
+            <span className="video-section__mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </span>
             Latest Videos
           </h2>
-          <Link href="/videos" className="latest-videos__view-all">
-            View all videos <span className="latest-videos__view-all__arrow">→</span>
+          <Link href="/videos" className="video-section__view-all">
+            View all videos
+            <span className="video-section__view-all__arrow" aria-hidden="true">
+              &rarr;
+            </span>
           </Link>
         </div>
 
-        <div className="latest-videos__grid">
-          {articles.map((article) => (
-            <article key={article.id} className="latest-videos__item">
-              <Link className="latest-videos__item__link" href={`/${article.slug}`}>
-                <div className="latest-videos__item__media">
-                  {article.imageUrl || article.coverImage?.url ? (
-                    <Image
-                      src={article.imageUrl || article.coverImage!.url}
-                      alt={article.imageAlt || article.title}
-                      width={320}
-                      height={180}
-                    />
-                  ) : (
-                    <span className="latest-videos__item__thumb media-fallback" role="img" aria-label={article.title}>
-                      <span className="media-fallback__label" aria-hidden="true">{article.category.name}</span>
-                    </span>
-                  )}
-                  <span className="latest-videos__item__play" aria-hidden="true">▶</span>
-                  {article.videoDuration && (
-                    <time className="latest-videos__item__duration" dateTime={`PT${article.videoDuration}S`}>
-                      {Math.floor(article.videoDuration / 60)}:{String(article.videoDuration % 60).padStart(2, "0")}
+        <div className="video-section__grid">
+          {videos.map((article) => {
+            const publishedAt = article.publishedAt ?? article.createdAt;
+
+            return (
+              <article key={article.id} className="video-tile">
+                <div className="video-tile__media">
+                  <Link
+                    className="video-tile__media-link"
+                    href={`/${article.slug}`}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  >
+                    <VideoThumb article={article} />
+                  </Link>
+                  <Link className="video-tile__badge" href={`/${article.category.slug}`}>
+                    {article.category.name}
+                  </Link>
+                  <span className="video-tile__play" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  </span>
+                  {article.videoDuration ? (
+                    <time
+                      className="video-tile__duration"
+                      dateTime={`PT${article.videoDuration}S`}
+                    >
+                      {formatVideoDuration(article.videoDuration)}
                     </time>
-                  )}
+                  ) : null}
                 </div>
-                <div className="latest-videos__item__body">
-                  <span className="latest-videos__item__category">{article.category.name}</span>
-                  <h3 className="latest-videos__item__title">{article.title}</h3>
-                  <time className="latest-videos__item__time" dateTime={article.publishedAt ?? undefined}>
-                    {timeAgo(article.publishedAt ?? article.createdAt)}
-                  </time>
+
+                <div className="video-tile__body">
+                  <h3 className="video-tile__title">
+                    <Link href={`/${article.slug}`}>{article.title}</Link>
+                  </h3>
+                  {article.excerpt && <p className="video-tile__excerpt">{article.excerpt}</p>}
+                  <div className="video-tile__meta">
+                    <time dateTime={article.publishedAt ?? undefined}>
+                      {timeAgo(publishedAt)}
+                    </time>
+                    <span>{article.viewCount.toLocaleString()} views</span>
+                  </div>
                 </div>
-              </Link>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

@@ -1,6 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArticleDetail, Comment as ArticleComment, formatDate, readingTime, siteUrl } from "@/lib/api";
+import {
+  ArticleDetail,
+  Comment as ArticleComment,
+  PublicAdvertisementsMap,
+  PublicAdvertisement,
+  formatDate,
+  readingTime,
+  siteUrl,
+} from "@/lib/api";
 import {
   SITE_NAME,
   POLICY_PATHS,
@@ -8,19 +16,51 @@ import {
   buildBreadcrumbJsonLd,
   safeJsonLd,
 } from "@/lib/seo";
+import { splitArticleForInlineAd } from "@/lib/ad-content";
+import AdvertisementSlot from "@/components/ads/AdvertisementSlot";
 import ShareButtons from "@/components/article/ShareButtons";
 import CommentSection from "@/components/article/CommentSection";
 import NewsCard from "@/components/article/NewsCard";
 import VideoPlayer from "@/components/article/VideoPlayer";
+import { formatVideoDuration } from "@/lib/video";
 
 interface ArticleViewProps {
   article: ArticleDetail;
   comments: ArticleComment[];
+  advertisements?: PublicAdvertisementsMap;
 }
 
-export default function ArticleView({ article, comments }: ArticleViewProps) {
+function ArticleBody({
+  content,
+  inlineAds,
+}: {
+  content: string;
+  inlineAds: PublicAdvertisement[];
+}) {
+  const split = inlineAds.length > 0 ? splitArticleForInlineAd(content) : null;
+  if (!split) {
+    return <div className="article-body prose" dangerouslySetInnerHTML={{ __html: content }} />;
+  }
+
+  return (
+    <>
+      <div className="article-body prose" dangerouslySetInnerHTML={{ __html: split.before }} />
+      <AdvertisementSlot
+        placement="ARTICLE_INLINE"
+        ads={inlineAds}
+        className="ad-slot--article ad-slot--article-inline"
+      />
+      {split.after ? (
+        <div className="article-body prose" dangerouslySetInnerHTML={{ __html: split.after }} />
+      ) : null}
+    </>
+  );
+}
+
+export default function ArticleView({ article, comments, advertisements = {} }: ArticleViewProps) {
   const url = `${siteUrl()}/${article.canonicalSlug || article.slug}`;
   const author = article.author;
+  const isVideo = article.contentType === "VIDEO" && Boolean(article.videoUrl);
 
   const articleJsonLd = buildArticleJsonLd({
     id: article.id,
@@ -59,11 +99,12 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
     { name: article.title, url },
   ]);
 
-  return (
-    <article className="article-page">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(articleJsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+  const sidebarPlacement = isVideo ? "VIDEO_SIDEBAR" : "ARTICLE_SIDEBAR";
+  const sidebarAds = advertisements[sidebarPlacement] ?? [];
+  const hasSidebarAds = sidebarAds.length > 0;
 
+  const story = (
+    <>
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link href="/">Home</Link>
         <span aria-hidden="true">/</span>
@@ -77,6 +118,7 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
           <Link className="meta meta--pill" href={`/${article.category.slug}`}>
             {article.category.name}
           </Link>
+          {isVideo && <span className="badge badge--video">Video</span>}
           {article.isBreaking && <span className="badge badge--breaking">Breaking</span>}
         </div>
         <h1 className="article-header__title">{article.title}</h1>
@@ -104,7 +146,13 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
             <span className="article-byline__details">
               <time dateTime={article.publishedAt ?? undefined}>{formatDate(article.publishedAt)}</time>
               <span aria-hidden="true">·</span>
-              <span>{readingTime(article.content)} min read</span>
+              <span>
+                {isVideo
+                  ? article.videoDuration
+                    ? `${formatVideoDuration(article.videoDuration)} watch`
+                    : "Watch video"
+                  : `${readingTime(article.content)} min read`}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{article.viewCount.toLocaleString()} views</span>
             </span>
@@ -112,7 +160,21 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
         </div>
       </header>
 
-      {(article.coverImage || article.imageUrl) && (
+      {isVideo ? (
+        <AdvertisementSlot
+          placement="VIDEO_TOP"
+          ads={advertisements.VIDEO_TOP}
+          className="ad-slot--video ad-slot--video-top"
+        />
+      ) : (
+        <AdvertisementSlot
+          placement="ARTICLE_TOP"
+          ads={advertisements.ARTICLE_TOP}
+          className="ad-slot--article ad-slot--article-top"
+        />
+      )}
+
+      {!isVideo && (article.coverImage || article.imageUrl) && (
         <figure className="article-cover">
           <Image
             src={article.coverImage?.url || article.imageUrl || "/file.svg"}
@@ -126,11 +188,11 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
         </figure>
       )}
 
-      {article.contentType === "VIDEO" && article.videoUrl ? (
+      {isVideo ? (
         <>
-          <section className="article-video">
+          <section className="article-video" aria-label="Video story">
             <VideoPlayer
-              videoUrl={article.videoUrl}
+              videoUrl={article.videoUrl ?? null}
               videoProvider={article.videoProvider}
               videoDuration={article.videoDuration}
             />
@@ -141,16 +203,13 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
                 <summary className="article-transcript__summary" id="transcript-heading">
                   Transcript
                 </summary>
-                <div
-                  className="article-transcript__body prose"
-                  dangerouslySetInnerHTML={{ __html: article.videoTranscript }}
-                />
+                <div className="article-transcript__body">{article.videoTranscript}</div>
               </details>
             </section>
           )}
         </>
       ) : (
-        <div className="article-body prose" dangerouslySetInnerHTML={{ __html: article.content }} />
+        <ArticleBody content={article.content} inlineAds={advertisements.ARTICLE_INLINE ?? []} />
       )}
 
       <ShareButtons title={article.title} url={url} />
@@ -196,6 +255,20 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
         </nav>
       )}
 
+      {isVideo ? (
+        <AdvertisementSlot
+          placement="VIDEO_BOTTOM"
+          ads={advertisements.VIDEO_BOTTOM}
+          className="ad-slot--video ad-slot--video-bottom"
+        />
+      ) : (
+        <AdvertisementSlot
+          placement="ARTICLE_BOTTOM"
+          ads={advertisements.ARTICLE_BOTTOM}
+          className="ad-slot--article ad-slot--article-bottom"
+        />
+      )}
+
       {article.related && article.related.length > 0 && (
         <section className="home-section" aria-labelledby="related-title">
           <div className="section-head">
@@ -212,6 +285,29 @@ export default function ArticleView({ article, comments }: ArticleViewProps) {
       )}
 
       <CommentSection articleId={article.id} initialComments={comments} />
+    </>
+  );
+
+  return (
+    <article className={hasSidebarAds ? "article-page article-page--with-sidebar" : "article-page"}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(articleJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+
+      {hasSidebarAds ? (
+        <div className="article-page__layout">
+          <div className="article-page__main">{story}</div>
+          <aside className="article-page__sidebar" aria-label="Advertisement sidebar">
+            <AdvertisementSlot
+              placement={sidebarPlacement}
+              ads={sidebarAds}
+              variant="sidebar"
+              className="ad-slot--sidebar"
+            />
+          </aside>
+        </div>
+      ) : (
+        story
+      )}
     </article>
   );
 }

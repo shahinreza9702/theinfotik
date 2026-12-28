@@ -347,3 +347,57 @@ model HomepageSection {
   @@index([isActive, displayOrder])
   @@map("homepage_sections")
 }
+
+enum AdvertisementPlacement {
+  HOME_TOP
+  HOME_MIDDLE
+  HOME_BOTTOM
+  ARTICLE_TOP
+  ARTICLE_INLINE
+  ARTICLE_BOTTOM
+  ARTICLE_SIDEBAR
+  VIDEO_TOP
+  VIDEO_BOTTOM
+  VIDEO_SIDEBAR
+}
+
+enum AdvertisementType {
+  IMAGE
+  HTML
+}
+
+enum AdvertisementStatus {
+  ACTIVE
+  INACTIVE
+  SCHEDULED
+  EXPIRED
+}
+
+model Advertisement {
+  id              String                 @id @default(auto()) @map("_id") @db.ObjectId
+  name            String
+  advertiserName  String                 @map("advertiser_name")
+  title           String?
+  description     String?
+  imageUrl        String?                @map("image_url")
+  mobileImageUrl  String?                @map("mobile_image_url")
+  targetUrl       String?                @map("target_url")
+  htmlContent     String?                @map("html_content")
+  placement       AdvertisementPlacement
+  adType          AdvertisementType      @default(IMAGE) @map("ad_type")
+  status          AdvertisementStatus     @default(ACTIVE)
+  displayOrder    Int                    @default(0) @map("display_order")
+  startDate       DateTime?              @map("start_date")
+  endDate         DateTime?              @map("end_date")
+  openInNewTab    Boolean                @default(true) @map("open_in_new_tab")
+  relSponsored    Boolean                @default(true) @map("rel_sponsored")
+  // Analytics counters are reserved for a future impression/click pipeline.
+  impressionCount Int                    @default(0) @map("impression_count")
+  clickCount      Int                    @default(0) @map("click_count")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  @@index([placement, status, displayOrder])
+  @@index([status, startDate, endDate])
+  @@map("advertisements")
+}

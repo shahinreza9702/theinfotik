@@ -89,6 +89,72 @@ export interface HomepageSection {
   category: Pick<Category, "id" | "name" | "slug" | "description">;
 }
 
+export type AdvertisementPlacement =
+  | "HOME_TOP"
+  | "HOME_MIDDLE"
+  | "HOME_BOTTOM"
+  | "ARTICLE_TOP"
+  | "ARTICLE_INLINE"
+  | "ARTICLE_BOTTOM"
+  | "ARTICLE_SIDEBAR"
+  | "VIDEO_TOP"
+  | "VIDEO_BOTTOM"
+  | "VIDEO_SIDEBAR";
+
+export type AdvertisementType = "IMAGE" | "HTML";
+
+export type AdvertisementStatus = "ACTIVE" | "INACTIVE" | "SCHEDULED" | "EXPIRED";
+
+export interface PublicAdvertisement {
+  id: string;
+  placement: AdvertisementPlacement;
+  adType: AdvertisementType;
+  name: string;
+  advertiserName: string;
+  title: string | null;
+  description: string | null;
+  imageUrl: string | null;
+  mobileImageUrl: string | null;
+  targetUrl: string | null;
+  htmlContent: string | null;
+  openInNewTab: boolean;
+  relSponsored: boolean;
+  displayOrder: number;
+}
+
+export interface AdvertisementAdmin extends Omit<PublicAdvertisement, "htmlContent"> {
+  htmlContent: string | null;
+  status: AdvertisementStatus;
+  effectiveStatus: AdvertisementStatus;
+  startDate: string | null;
+  endDate: string | null;
+  impressionCount: number;
+  clickCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdvertisementInputPayload {
+  name: string;
+  advertiserName: string;
+  title?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  mobileImageUrl?: string | null;
+  targetUrl?: string | null;
+  htmlContent?: string | null;
+  placement: AdvertisementPlacement;
+  adType: AdvertisementType;
+  status?: "ACTIVE" | "INACTIVE" | "SCHEDULED";
+  displayOrder?: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  openInNewTab?: boolean;
+  relSponsored?: boolean;
+}
+
+export type PublicAdvertisementsMap = Partial<Record<AdvertisementPlacement, PublicAdvertisement[]>>;
+
 export interface Tag {
   id: string;
   name: string;
@@ -629,8 +695,15 @@ export async function getFeaturedArticles(limit = 6): Promise<ArticleListItem[]>
   return data;
 }
 
-export async function getMagazineArticles(limit = 50): Promise<ArticleListItem[]> {
+export async function getMagazineArticles(limit = 5): Promise<ArticleListItem[]> {
   const { data } = await serverApiData<ArticleListItem[]>(`/articles/magazine?limit=${limit}`);
+  return data;
+}
+
+export async function getLatestVideos(limit = 6): Promise<ArticleListItem[]> {
+  const { data } = await serverApiData<ArticleListItem[]>(
+    `/articles?contentType=VIDEO&limit=${limit}&sort=latest`
+  );
   return data;
 }
 
@@ -692,6 +765,77 @@ export async function getPublicSettings(): Promise<Record<string, string>> {
   }
 }
 
+/** Public, server-filtered advertisements keyed by placement (empty when ads are disabled). */
+export async function getPublicAdvertisements(): Promise<PublicAdvertisementsMap> {
+  try {
+    const { data } = await serverApiData<PublicAdvertisementsMap>("/advertisements/public");
+    return data ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export async function getAdminAdvertisements(params?: {
+  page?: number;
+  limit?: number;
+  q?: string;
+  placement?: string;
+  status?: string;
+}): Promise<{ advertisements: AdvertisementAdmin[]; meta?: ApiMeta }> {
+  const query = buildQuery({
+    page: params?.page,
+    limit: params?.limit,
+    q: params?.q,
+    placement: params?.placement,
+    status: params?.status,
+  });
+  const payload = await apiFetch<AdvertisementAdmin[]>(`/advertisements/admin${query}`);
+  return { advertisements: payload.data, meta: payload.meta };
+}
+
+export async function getAdminAdvertisement(id: string): Promise<AdvertisementAdmin> {
+  const payload = await apiFetch<AdvertisementAdmin>(
+    `/advertisements/admin/${encodeURIComponent(id)}`
+  );
+  return payload.data;
+}
+
+export async function createAdvertisement(input: AdvertisementInputPayload): Promise<AdvertisementAdmin> {
+  const payload = await apiFetch<AdvertisementAdmin>("/advertisements", {
+    method: "POST",
+    body: input,
+  });
+  return payload.data;
+}
+
+export async function updateAdvertisement(
+  id: string,
+  input: Partial<AdvertisementInputPayload>
+): Promise<AdvertisementAdmin> {
+  const payload = await apiFetch<AdvertisementAdmin>(
+    `/advertisements/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: input }
+  );
+  return payload.data;
+}
+
+export async function setAdvertisementStatus(
+  id: string,
+  status: "ACTIVE" | "INACTIVE"
+): Promise<AdvertisementAdmin> {
+  const payload = await apiFetch<AdvertisementAdmin>(
+    `/advertisements/${encodeURIComponent(id)}/status`,
+    { method: "PATCH", body: { status } }
+  );
+  return payload.data;
+}
+
+export async function deleteAdvertisement(id: string): Promise<void> {
+  await apiFetch<{ message: string; id: string }>(`/advertisements/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
 export async function getCommentsForArticle(articleId: string): Promise<Comment[]> {
   try {
     const query = buildQuery({ articleId, limit: 50, sort: "oldest" });
@@ -709,22 +853,36 @@ export interface HomeData {
   featured: ArticleListItem[];
   magazine: ArticleListItem[];
   trending: ArticleListItem[];
+  videos: ArticleListItem[];
   sections: HomepageSection[];
   settings: Record<string, string>;
+  advertisements: PublicAdvertisementsMap;
 }
 
 export async function getHomeData(): Promise<HomeData> {
-  const [breaking, latestResult, hero, featured, magazine, trending, sections, settings] =
-    await Promise.all([
-      getBreakingArticles(5).catch(() => [] as ArticleListItem[]),
-      getArticles({ limit: 5, sort: "latest" }),
-      getHeroArticles(4).catch(() => [] as ArticleListItem[]),
-      getFeaturedArticles(6).catch(() => [] as ArticleListItem[]),
-      getMagazineArticles().catch(() => [] as ArticleListItem[]),
-      getTrending(5).catch(() => [] as ArticleListItem[]),
-      getHomepageSections().catch(() => [] as HomepageSection[]),
-      getPublicSettings(),
-    ]);
+  const [
+    breaking,
+    latestResult,
+    hero,
+    featured,
+    magazine,
+    trending,
+    videos,
+    sections,
+    settings,
+    advertisements,
+  ] = await Promise.all([
+    getBreakingArticles(5).catch(() => [] as ArticleListItem[]),
+    getArticles({ limit: 5, sort: "latest" }),
+    getHeroArticles(4).catch(() => [] as ArticleListItem[]),
+    getFeaturedArticles(5).catch(() => [] as ArticleListItem[]),
+    getMagazineArticles(5).catch(() => [] as ArticleListItem[]),
+    getTrending(5).catch(() => [] as ArticleListItem[]),
+    getLatestVideos(6).catch(() => [] as ArticleListItem[]),
+    getHomepageSections().catch(() => [] as HomepageSection[]),
+    getPublicSettings(),
+    getPublicAdvertisements(),
+  ]);
 
   return {
     breaking,
@@ -733,8 +891,10 @@ export async function getHomeData(): Promise<HomeData> {
     featured,
     magazine,
     trending,
+    videos,
     sections,
     settings,
+    advertisements,
   };
 }
 

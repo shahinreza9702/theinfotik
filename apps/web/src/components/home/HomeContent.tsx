@@ -6,15 +6,7 @@ import HomeSpotlight from "@/components/home/HomeSpotlight";
 import CategorySection from "@/components/home/CategorySection";
 import LatestVideos from "@/components/home/LatestVideos";
 import NewsletterForm from "@/components/home/NewsletterForm";
-
-function AdSlot({ label = "Advertisement" }: { label?: string }) {
-  return (
-    <aside className="ad-slot" aria-label="Advertisement">
-      <span className="ad-slot__label">{label}</span>
-      <span className="ad-slot__placeholder">Ad space available</span>
-    </aside>
-  );
-}
+import AdvertisementSlot from "@/components/ads/AdvertisementSlot";
 
 export default async function HomeContent() {
   let data;
@@ -29,7 +21,8 @@ export default async function HomeContent() {
     );
   }
 
-  const { breaking, hero, latest, featured, magazine, trending, sections, settings } = data;
+  const { breaking, hero, latest, featured, magazine, trending, videos, sections, settings, advertisements } =
+    data;
   const hasSpotlightContent =
     latest.length > 0 || magazine.length > 0 || trending.length > 0;
   const hasSections = sections.length > 0;
@@ -51,11 +44,23 @@ export default async function HomeContent() {
 
       <HeroSection articles={hero} />
 
+      <AdvertisementSlot
+        placement="HOME_TOP"
+        ads={advertisements.HOME_TOP}
+        className="ad-slot--home ad-slot--after-hero"
+      />
+
       <FeaturedStories articles={featured} />
 
       {hasSpotlightContent && (
         <HomeSpotlight latest={latest} magazine={magazine} trending={trending} />
       )}
+
+      <AdvertisementSlot
+        placement="HOME_MIDDLE"
+        ads={advertisements.HOME_MIDDLE}
+        className="ad-slot--home ad-slot--mid"
+      />
 
       {hasSections && (
         <div className="category-sections">
@@ -65,9 +70,13 @@ export default async function HomeContent() {
         </div>
       )}
 
-      <LatestVideos />
+      <LatestVideos articles={videos} />
 
-      <AdSlot />
+      <AdvertisementSlot
+        placement="HOME_BOTTOM"
+        ads={advertisements.HOME_BOTTOM}
+        className="ad-slot--home ad-slot--footer"
+      />
 
       <NewsletterForm
         title={settings.newsletter_title || undefined}

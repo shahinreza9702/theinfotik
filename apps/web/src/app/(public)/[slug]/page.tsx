@@ -8,6 +8,7 @@ import {
   getArticleBySlug,
   getCategoryBySlug,
   getCommentsForArticle,
+  getPublicAdvertisements,
 } from "@/lib/api";
 import {
   DEFAULT_ROBOTS,
@@ -195,8 +196,11 @@ async function SlugContent({
     if (article.canonicalSlug && article.canonicalSlug !== slug) {
       permanentRedirect(`/${article.canonicalSlug}`);
     }
-    const comments = await getCommentsForArticle(article.id);
-    return <ArticleView article={article} comments={comments} />;
+    const [comments, advertisements] = await Promise.all([
+      getCommentsForArticle(article.id),
+      getPublicAdvertisements(),
+    ]);
+    return <ArticleView article={article} comments={comments} advertisements={advertisements} />;
   }
 
   const { page, sort } = parseListParams({ page: first(sp.page), sort: first(sp.sort) });

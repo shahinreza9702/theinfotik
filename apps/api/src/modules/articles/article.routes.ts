@@ -78,11 +78,11 @@ const nullableUrl = z.preprocess(
 
 const contentTypeEnum = z.enum(["ARTICLE", "VIDEO"]).optional();
 
-const createArticleSchema = z.object({
+const articleBaseSchema = z.object({
   title: z.string().trim().min(3).max(200),
   slug: z.string().trim().max(150).optional(),
   excerpt: z.string().trim().max(600).nullable().optional(),
-  content: z.string().min(10).max(300_000),
+  content: z.string().max(300_000).optional(),
   categoryId: z.string().min(1),
   coverImageId: z.string().min(1).nullable().optional(),
   tags: z.array(tagInput).max(25).optional(),
@@ -104,7 +104,32 @@ const createArticleSchema = z.object({
   status: z.nativeEnum(ArticleStatus).optional(),
 });
 
-const updateArticleSchema = createArticleSchema
+const createArticleSchema = articleBaseSchema.superRefine((data, ctx) => {
+  if (data.contentType === "VIDEO") {
+    if (!data.videoUrl) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["videoUrl"],
+        message: "A YouTube or Vimeo video URL is required for video stories",
+      });
+    }
+    return;
+  }
+
+  const plainContent = (data.content ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .trim();
+  if (plainContent.length < 10) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["content"],
+      message: "Article content must be at least 10 characters",
+    });
+  }
+});
+
+const updateArticleSchema = articleBaseSchema
   .omit({ status: true })
   .partial()
   .strict();
@@ -145,12 +170,17 @@ router.get("/featured", async (_req, res) => {
   sendSuccess(res, articles.map(mapArticleListItem));
 });
 
-// GET /api/articles/magazine — magazine carousel stories
-router.get("/magazine", async (_req, res) => {
-  const limit = clampLimit(_req.query.limit, 1, 50);
+// GET /api/articles/magazine — auto-curated: this month's most-read stories, top 5 by default
+router.get("/magazine", async (req, res) => {
+  const limit = clampLimit(req.query.limit, 5, 20);
+  const now = new Date();
+  const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const articles = await prisma.article.findMany({
-    where: { status: ArticleStatus.PUBLISHED, isMagazine: true },
-    orderBy: [{ magazineOrder: "asc" }, { publishedAt: "desc" }],
+    where: {
+      status: ArticleStatus.PUBLISHED,
+      publishedAt: { gte: startOfMonth },
+    },
+    orderBy: [{ viewCount: "desc" }, { publishedAt: "desc" }],
     take: limit,
     include: articleInclude,
   });
